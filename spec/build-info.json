@@ -1,0 +1,20 @@
+{
+  "spec_version": "01.45.00",
+  "spec_sha256": "dacb13ec73f8e3532e3909eca713417ea226a08432606a8653a84bde1b3ab65f",
+  "operations": 124,
+  "folders": {
+    "Getting started": 5,
+    "Templates": 16,
+    "Signing requests": 25,
+    "Documents upload": 1,
+    "Webhooks": 10,
+    "Workspaces": 11,
+    "Company": 7,
+    "Email and domains": 25,
+    "Seals": 9,
+    "Signer terms": 6,
+    "Custom fields": 10,
+    "Embedding (JWT)": 4
+  },
+  "docs_links": 124
+}

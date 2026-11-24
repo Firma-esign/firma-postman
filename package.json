@@ -1,0 +1,25 @@
+{
+  "name": "firma-postman",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Postman collection, environment and public workspace kit for the Firma e-signature API",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "fetch-spec": "node scripts/fetch-spec.mjs",
+    "build": "node scripts/build-collection.mjs",
+    "validate": "node scripts/validate.mjs",
+    "test": "node --test test/*.test.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-draft-04": "^1.0.0",
+    "ajv-formats": "^3.0.1",
+    "newman": "^6.2.3",
+    "openapi-to-postmanv2": "^6.4.5"
+  }
+}
