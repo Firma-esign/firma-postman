@@ -159,3 +159,72 @@ test('Upload a document stores upload_url and document_id, and the byte upload s
   assert.equal(put.headers.authorization, undefined, 'no API key on the PUT to the upload URL');
   assert.equal(put.headers['content-type'], 'application/pdf');
 });
+
+// A runner without pm.execution (newman before 6.1.0, postman-sandbox before 4.3.0) cannot skip.
+// Simulate it in the real sandbox: every pre-request script sees a pm without execution.
+const NO_EXECUTION = 'var pm = Object.assign(Object.create(Object.getPrototypeOf(this.pm || {})), { request: this.pm.request, variables: this.pm.variables, collectionVariables: this.pm.collectionVariables, environment: this.pm.environment, info: this.pm.info, execution: undefined });';
+
+function withoutExecution(c) {
+  (function walk(node) {
+    for (const e of node.event || []) if (e.listen === 'prerequest') e.script.exec = [NO_EXECUTION, ...e.script.exec];
+    for (const child of node.item || []) walk(child);
+  })(c);
+  return c;
+}
+
+test('on a runner without pm.execution the guard fails closed: no write reaches the API', async () => {
+  hits = [];
+  const c = withoutExecution(structuredClone(collection));
+  const consoleLines = [];
+  const sentTo = [];
+  const summary = await new Promise((resolve, reject) => {
+    newman
+      .run({
+        collection: c,
+        envVar: [{ key: 'baseUrl', value: baseUrl }, { key: 'apiKey', value: 'local-test-key' }],
+        reporters: [],
+        timeoutRequest: 10000,
+      }, (err, s) => (err ? reject(err) : resolve(s)))
+      .on('console', (err, args) => consoleLines.push(args.messages.join(' ')))
+      .on('beforeRequest', (err, o) => sentTo.push({ method: o.request.method, host: o.request.url.getHost(), name: o.item.name }));
+  });
+  // The shadow really removed pm.execution: the old code throws on it.
+  const writes = hits.filter((x) => x.method !== 'GET').map((x) => `${x.method} ${x.path}`);
+  assert.deepEqual(writes, [], 'writes reached the server');
+  // Every non-GET request went to the reserved unreachable host instead, with the reason in the console.
+  const nonGet = sentTo.filter((x) => x.method !== 'GET');
+  assert.ok(nonGet.length > 80, `expected every write to be attempted, found ${nonGet.length}`);
+  for (const x of nonGet) assert.equal(x.host, 'write-blocked.invalid', `${x.method} ${x.name}`);
+  const blocked = consoleLines.filter((l) => l.includes('cannot skip requests') && l.includes('write-blocked.invalid'));
+  assert.ok(blocked.length >= nonGet.length, `${blocked.length} console lines for ${nonGet.length} blocked writes`);
+  // No script error: the guard no longer calls a missing pm.execution.
+  const scriptErrors = summary.run.failures.filter((f) => f.error && /skipRequest|execution/.test(f.error.message));
+  assert.deepEqual(scriptErrors.map((f) => f.error.message), []);
+  // GETs still ran against the API.
+  assert.ok(hits.filter((x) => x.method === 'GET').length > 40);
+});
+
+test('on a runner without pm.execution the Getting started skips fail closed too (allowWrites "true")', async () => {
+  const runOld = (presetCollectionVars) => {
+    hits = [];
+    const c = withoutExecution(structuredClone(collection));
+    for (const v of c.variable) if (v.key in presetCollectionVars) v.value = presetCollectionVars[v.key];
+    c.item = c.item.filter((f) => f.name === 'Getting started');
+    const consoleLines = [];
+    return new Promise((resolve, reject) => {
+      newman
+        .run({
+          collection: c,
+          envVar: [{ key: 'baseUrl', value: baseUrl }, { key: 'apiKey', value: 'local-test-key' }, { key: 'allowWrites', value: 'true' }],
+          reporters: [],
+          timeoutRequest: 10000,
+        }, (err) => (err ? reject(err) : resolve({ hits: hits.slice(), consoleLines })))
+        .on('console', (err, args) => consoleLines.push(args.messages.join(' ')));
+    });
+  };
+  // Step 3 with a held draft must not create a second one; step 5 then deletes the held draft.
+  const held = await runOld({ draftSigningRequestId: 'held-draft' });
+  assert.equal(held.hits.filter((x) => x.method === 'POST').length, 0, 'step 3 created a draft while one was held');
+  assert.ok(held.consoleLines.some((l) => l.includes('"3. Create a draft signing request"') && l.includes('write-blocked.invalid')));
+  assert.ok(held.hits.some((x) => x.method === 'DELETE' && x.path === '/signing-requests/held-draft'));
+});

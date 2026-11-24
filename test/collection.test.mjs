@@ -194,6 +194,34 @@ test('a collection-level guard skips every write outside Getting started unless 
   assert.match(collection.info.description, /allowWrites/);
 });
 
+test('every script that skips fails closed when the runner has no pm.execution', () => {
+  // Collect every script in the collection (collection, folders, requests).
+  const scripts = [];
+  (function walk(node, where) {
+    for (const e of node.event || []) scripts.push({ where: `${where} (${e.listen})`, code: e.script.exec.join('\n') });
+    for (const child of node.item || []) walk(child, child.name);
+  })(collection, 'collection');
+  const skipping = scripts.filter((s) => /skipRequest/.test(s.code));
+  // The collection guard plus Getting started steps 3 and 5.
+  assert.deepEqual(skipping.map((s) => s.where).sort(), [
+    '3. Create a draft signing request (prerequest)',
+    '5. Delete the draft (prerequest)',
+    'collection (prerequest)',
+  ]);
+  for (const s of scripts) {
+    // pm.execution is only ever read behind a presence check.
+    const uses = s.code.match(/pm\.execution\.[A-Za-z]+/g) || [];
+    for (const u of uses) {
+      assert.ok(['pm.execution.location', 'pm.execution.skipRequest'].includes(u), `${s.where}: ${u}`);
+    }
+    if (!/skipRequest/.test(s.code)) continue;
+    assert.match(s.code, /if \(pm\.execution && typeof pm\.execution\.skipRequest === 'function'\) \{\n\s*pm\.execution\.skipRequest\(\);\n\s*\} else \{/, s.where);
+    assert.match(s.code, /pm\.request\.url\.update\('https:\/\/write-blocked\.invalid\/'\)/, s.where);
+    assert.equal((s.code.match(/skipRequest\(\)/g) || []).length, 1, `${s.where}: one guarded call only`);
+  }
+  assert.match(collection.info.description, /newman 6\.1\.0 or later/);
+});
+
 test('Getting started uses its own template variable; the shared templateId stays empty', () => {
   const gs = collection.item[0].item;
   for (const i of gs) {

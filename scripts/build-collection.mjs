@@ -416,16 +416,37 @@ function useIdVariable(it, variable) {
 }
 const useDraftId = (it) => useIdVariable(it, 'draftSigningRequestId');
 
+// Skip the current request, failing closed. pm.execution.skipRequest() exists from newman 6.1.0
+// (postman-sandbox 4.3.0); an older runner has no pm.execution, and a script error there does not
+// stop the request (postman-runtime sends it anyway unless the run bails). So when the runner cannot
+// skip, the request is pointed at a reserved .invalid host (RFC 6761: never resolves) and fails
+// without reaching Firma. url is a request property a pre-request script may change in every
+// postman-runtime version (auth is not in 7.29, the runtime of newman 5.3.2), so the URL is what
+// we change.
+const BLOCKED_URL = 'https://write-blocked.invalid/';
+function skipRequestLines(indent) {
+  return [
+    "if (pm.execution && typeof pm.execution.skipRequest === 'function') {",
+    '  pm.execution.skipRequest();',
+    '} else {',
+    `  console.log('This runner cannot skip requests (that needs newman 6.1.0 or later, the Postman CLI or a current Postman app), so "' + pm.info.requestName + '" goes to ${BLOCKED_URL} instead: a reserved name that never resolves, so the request fails and never reaches Firma.');`,
+    `  pm.request.url.update('${BLOCKED_URL}');`,
+    '}',
+  ].map((l) => indent + l);
+}
+
 // Collection-level pre-request guard. A run of the whole collection (Collection Runner,
 // newman, a monitor) must not change the account or send: every request other than GET
 // outside the Getting started folder is skipped unless the variable allowWrites is "true".
+// A runner without pm.execution cannot tell where a request lives, so there every request
+// other than GET (Getting started included) is blocked unless allowWrites is "true".
 const WRITE_GUARD = [
   '// Write guard: requests other than GET outside the Getting started folder run only when the',
   '// variable allowWrites is "true". Never run the whole collection with allowWrites on.',
   "var firmaLocation = (pm.execution && pm.execution.location) || [];",
   "if (pm.request.method !== 'GET' && firmaLocation.indexOf('Getting started') === -1 && pm.variables.get('allowWrites') !== 'true') {",
   "  console.log('Skipped \"' + pm.info.requestName + '\": it can change your Firma account or send email. Requests other than GET outside Getting started run only when the variable allowWrites is \"true\". To send this one request, set allowWrites to true in your environment, send it, then clear allowWrites again.');",
-  '  pm.execution.skipRequest();',
+  ...skipRequestLines('  '),
   '}',
 ];
 
@@ -483,7 +504,7 @@ function gettingStartedFolder(byKey) {
         "const held = pm.collectionVariables.get('draftSigningRequestId');",
         'if (held) {',
         "  console.log('Draft ' + held + ' from an earlier step 3 is still held in draftSigningRequestId. Run step 5 first to delete it (or clear the variable if you deleted it yourself). Skipping step 3 so that no second draft is created.');",
-        '  pm.execution.skipRequest();',
+        ...skipRequestLines('  '),
         '}',
       ]),
       testEvent([
@@ -523,7 +544,7 @@ function gettingStartedFolder(byKey) {
       prerequestEvent([
         "if (!pm.collectionVariables.get('draftSigningRequestId')) {",
         "  console.log('No draft from step 3: skipping the delete');",
-        '  pm.execution.skipRequest();',
+        ...skipRequestLines('  '),
         '}',
       ]),
       testEvent([
@@ -630,6 +651,8 @@ const COLLECTION_DESCRIPTION = (version) =>
     '## Never run the whole collection',
     '',
     'Run single requests, or the Getting started folder. The other folders act on your live account: they create, change and delete templates, webhooks, settings and email templates, and they send signing requests. To protect you, a collection-level script skips every request other than GET outside Getting started unless the variable `allowWrites` is `true`; the console names each skipped request. Set `allowWrites` to `true` only while you send the one request you mean to send, then clear it again.',
+    '',
+    'Skipping needs the Postman app or the Postman CLI, or newman 6.1.0 or later. An older runner cannot skip: there the script sends each request other than GET (Getting started included) to `https://write-blocked.invalid/` instead, a reserved name that never resolves, so the request fails and never reaches Firma. Update the runner rather than relying on that.',
     '',
     '## Good to know',
     '',
