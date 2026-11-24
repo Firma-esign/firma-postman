@@ -22,6 +22,8 @@ Firma is an e-signature API for developers. Send contracts, forms and agreements
 
 Open the **Getting started** folder and run its five requests in order (or run the folder with the Collection Runner). It lists your templates, reads one, creates a **draft** signing request, reads it back and deletes it. A draft is never emailed, so nothing is sent.
 
+Never run the whole collection: the other folders act on your live account. Outside Getting started, every request other than GET is skipped unless the variable `allowWrites` is `true`; set it only while you send one request on purpose, then clear it.
+
 From there, **Signing requests > Create and send a signing request** sends a template to a recipient in one call. Read its description first: if that call answers with a 5xx status or a network error, check **List signing requests** before you try again, because the request may already have been sent.
 
 ## What is in the collection

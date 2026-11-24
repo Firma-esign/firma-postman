@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv-draft-04';
-import { build, cleanText, replaceExampleEmails, BASE_URL } from '../scripts/build-collection.mjs';
+import { build, cleanText, replaceEmails, isAccountWideWrite, BASE_URL } from '../scripts/build-collection.mjs';
 import { FOLDERS } from '../scripts/folders.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,6 +14,7 @@ const docsPages = JSON.parse(fs.readFileSync(path.join(ROOT, 'spec/docs-pages.js
 const quiet = { warn: () => {} };
 
 const { collection, environment } = await build({ write: false, log: quiet });
+const buildInfo = JSON.parse(fs.readFileSync(path.join(ROOT, 'spec/build-info.json'), 'utf8'));
 
 function* requests(items, folder = '') {
   for (const it of items) {
@@ -23,6 +24,8 @@ function* requests(items, folder = '') {
 }
 const keyOf = (req) =>
   `${req.method} /${req.url.path.map((s) => (s.startsWith(':') ? `{${s.slice(1)}}` : s)).join('/')}`;
+// Requests to the Firma API (the byte upload goes to the presigned storage URL instead).
+const isApi = (req) => req.url.raw.startsWith('{{baseUrl}}');
 
 const specKeys = [];
 for (const [p, ops] of Object.entries(spec.paths))
@@ -38,11 +41,11 @@ test('the committed collection file equals a fresh build (rebuild is determinist
 test('every spec operation appears exactly once outside Getting started', () => {
   const seen = new Map();
   for (const { folder, item } of requests(collection.item)) {
-    if (folder === 'Getting started') continue;
+    if (folder === 'Getting started' || !isApi(item.request)) continue;
     const k = keyOf(item.request);
     seen.set(k, (seen.get(k) || 0) + 1);
   }
-  assert.equal(specKeys.length, 124);
+  assert.equal(buildInfo.operations, specKeys.length);
   for (const k of specKeys) assert.equal(seen.get(k), 1, `${k} appears ${seen.get(k) || 0} times`);
   assert.equal(seen.size, specKeys.length);
 });
@@ -84,9 +87,12 @@ test('Getting started walks list, get, create draft, read back, delete, with tes
     assert.ok(tests, `${i.name} has a test script`);
     assert.match(tests.script.exec.join('\n'), /pm\.response\.to\.have\.status\(20[01]\)/);
   }
-  assert.match(gs[0].event[0].script.exec.join('\n'), /collectionVariables\.set\('templateId'/);
-  assert.match(gs[2].event[0].script.exec.join('\n'), /collectionVariables\.set\('draftSigningRequestId'/);
-  assert.equal(JSON.parse(gs[2].request.body.raw).template_id, '{{templateId}}');
+  const script = (i, listen) => (i.event || []).find((e) => e.listen === listen).script.exec.join('\n');
+  assert.match(script(gs[0], 'test'), /collectionVariables\.set\('gettingStartedTemplateId'/);
+  assert.match(script(gs[2], 'test'), /collectionVariables\.set\('draftSigningRequestId'/);
+  assert.match(script(gs[2], 'prerequest'), /skipRequest/);
+  assert.match(script(gs[4], 'test'), /if \(pm\.response\.code === 200\)/);
+  assert.equal(JSON.parse(gs[2].request.body.raw).template_id, '{{gettingStartedTemplateId}}');
   assert.equal(Object.keys(JSON.parse(gs[2].request.body.raw)).sort().join(','), 'name,template_id');
   for (const i of [gs[3], gs[4]]) {
     assert.equal(i.request.url.variable.find((v) => v.key === 'id').value, '{{draftSigningRequestId}}');
@@ -102,6 +108,11 @@ test('auth is one collection-level API key in the Authorization header, inherite
   const kv = Object.fromEntries(collection.auth.apikey.map((e) => [e.key, e.value]));
   assert.deepEqual(kv, { key: 'Authorization', value: '{{apiKey}}', in: 'header' });
   for (const { item } of requests(collection.item)) {
+    if (!isApi(item.request)) {
+      // The byte upload to the presigned URL must not carry the API key.
+      assert.deepEqual(item.request.auth, { type: 'noauth' }, `${item.name} must use No Auth`);
+      continue;
+    }
     assert.equal(item.request.auth, undefined, `${item.name} overrides auth`);
     for (const h of item.request.header || []) assert.notEqual(h.key.toLowerCase(), 'authorization');
   }
@@ -131,21 +142,115 @@ test('the send requests state the uncertain-outcome and no-double-send rules', (
   }
 });
 
-test('no request body sends to an example.com address', () => {
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
+
+test('no literal email address in any request body, query or saved-example originalRequest', () => {
+  let checked = 0;
   for (const { item } of requests(collection.item)) {
-    const bodies = [item.request.body, ...item.response.map((r) => r.originalRequest && r.originalRequest.body)];
-    for (const b of bodies) {
-      if (b && b.raw) assert.doesNotMatch(b.raw, /@example\.com/, item.name);
+    const reqs = [item.request, ...item.response.map((r) => r.originalRequest).filter(Boolean)];
+    for (const r of reqs) {
+      const b = r.body || {};
+      const texts = [
+        b.raw,
+        ...(b.formdata || []).map((f) => f.value),
+        ...(b.urlencoded || []).map((f) => f.value),
+        ...((r.url && r.url.query) || []).map((q) => q.value),
+        ...((r.url && r.url.variable) || []).map((v) => v.value),
+      ].filter((t) => typeof t === 'string');
+      for (const t of texts) {
+        checked++;
+        assert.doesNotMatch(t, EMAIL, `${item.name}: ${t.match(EMAIL) && t.match(EMAIL)[0]}`);
+      }
     }
   }
-  assert.equal(replaceExampleEmails('{"a":"x@example.com","b":"y@example.com","c":"x@example.com"}'),
-    '{"a":"{{recipientEmail}}","b":"{{recipientEmail2}}","c":"{{recipientEmail}}"}');
+  assert.ok(checked > 100);
+  assert.equal(
+    replaceEmails('{"a":"x@example.com","b":"jane@acme.com","c":"x@example.com","d":"{{recipientEmail}}"}'),
+    '{"a":"{{recipientEmail}}","b":"{{recipientEmail2}}","c":"{{recipientEmail}}","d":"{{recipientEmail}}"}',
+  );
+});
+
+test('company updates never set the account owner email', () => {
+  for (const k of ['PUT /company', 'PATCH /company']) {
+    const { item } = [...requests(collection.item)].find(({ item }) => isApi(item.request) && keyOf(item.request) === k);
+    for (const r of [item.request, ...item.response.map((x) => x.originalRequest)]) {
+      if (r.body && r.body.raw) assert.equal(JSON.parse(r.body.raw).account_owner_email, undefined, `${k} ${item.name}`);
+    }
+  }
+});
+
+test('a collection-level guard skips every write outside Getting started unless allowWrites is "true"', () => {
+  const pre = (collection.event || []).find((e) => e.listen === 'prerequest');
+  assert.ok(pre, 'collection has a pre-request script');
+  const code = pre.script.exec.join('\n');
+  assert.match(code, /pm\.execution\.skipRequest\(\)/);
+  assert.match(code, /allowWrites/);
+  assert.match(code, /'Getting started'/);
+  assert.match(code, /console\.log\(/);
+  const v = collection.variable.find((x) => x.key === 'allowWrites');
+  assert.ok(v, 'allowWrites collection variable');
+  assert.equal(v.value, '');
+  assert.match(collection.info.description, /Never run the whole collection/);
+  assert.match(collection.info.description, /allowWrites/);
+});
+
+test('Getting started uses its own template variable; the shared templateId stays empty', () => {
+  const gs = collection.item[0].item;
+  for (const i of gs) {
+    for (const e of i.event || []) assert.doesNotMatch(e.script.exec.join('\n'), /set\('templateId'/, i.name);
+  }
+  assert.equal(gs[1].request.url.variable.find((v) => v.key === 'id').value, '{{gettingStartedTemplateId}}');
+  for (const r of gs[1].response) assert.equal(r.originalRequest.url.variable.find((v) => v.key === 'id').value, '{{gettingStartedTemplateId}}');
+  assert.equal(JSON.parse(gs[2].request.body.raw).template_id, '{{gettingStartedTemplateId}}');
+  assert.equal(collection.variable.find((v) => v.key === 'templateId').value, '');
+  assert.ok(collection.variable.find((v) => v.key === 'gettingStartedTemplateId'));
+});
+
+test('every account-wide write says it changes the live account', () => {
+  const must = [
+    'PATCH /company', 'PUT /company', 'PUT /company/settings', 'POST /company/logo', 'DELETE /company/logo',
+    'PUT /company/email-templates/{email_type}', 'DELETE /company/email-templates/{email_type}',
+    'PUT /company/signer-terms/{language}', 'DELETE /company/signer-terms/{language}',
+    'PUT /workspace/{workspace_id}/settings', 'PUT /workspace/{workspace_id}/email-templates/{email_type}',
+    'PUT /workspace/{workspace_id}/signer-terms/{language}', 'POST /webhooks/rotate-secret',
+    'POST /workspaces/{id}/webhooks/rotate-secret', 'POST /workspaces/{id}/api-key/regenerate',
+    'POST /workspaces/{id}/api-key/expire', 'POST /workspaces/{id}/logo', 'DELETE /workspaces/{id}/logo',
+  ];
+  for (const k of must) assert.ok(isAccountWideWrite(k), k);
+  let n = 0;
+  for (const { folder, item } of requests(collection.item)) {
+    if (folder === 'Getting started' || !isApi(item.request)) continue;
+    const k = keyOf(item.request);
+    const has = /^\*\*This request changes your live Firma account/.test(item.request.description);
+    assert.equal(has, isAccountWideWrite(k), k);
+    if (has) n++;
+  }
+  assert.ok(n >= must.length);
+});
+
+test('Documents upload: the POST stores upload_url and document_id; a No Auth PUT uploads the bytes', () => {
+  const folder = collection.item.find((f) => f.name === 'Documents upload');
+  const [post, put] = folder.item;
+  const t = post.event.find((e) => e.listen === 'test').script.exec.join('\n');
+  assert.match(t, /to\.have\.status\(201\)/);
+  assert.match(t, /collectionVariables\.set\('uploadUrl', body\.upload_url\)/);
+  assert.match(t, /collectionVariables\.set\('documentId', body\.document_id\)/);
+  assert.equal(put.name, 'Upload the file bytes');
+  assert.equal(put.request.method, 'PUT');
+  assert.equal(put.request.url.raw, '{{uploadUrl}}');
+  assert.deepEqual(put.request.auth, { type: 'noauth' });
+  assert.equal(put.request.body.mode, 'file');
+  const ct = put.request.header.find((h) => h.key === 'Content-Type').value;
+  assert.equal(ct, JSON.parse(post.request.body.raw).content_type);
+  assert.match(folder.description, /Upload the file bytes/);
+  assert.match(folder.description, /`document_id`/);
+  assert.ok(collection.variable.find((v) => v.key === 'uploadUrl'));
 });
 
 test('docs links are unique and exist in the docs sitemap snapshot', () => {
   const links = [];
   for (const { folder, item } of requests(collection.item)) {
-    if (folder === 'Getting started') continue;
+    if (folder === 'Getting started' || !isApi(item.request)) continue;
     const m = item.request.description.match(/API reference: (\S+)/);
     assert.ok(m, `${item.name} has a docs link`);
     links.push(m[1]);
@@ -208,8 +313,14 @@ test('a spec that drops a listed operation fails the build', async () => {
   fs.rmdirSync(dir);
 });
 
-test('folders.mjs lists 124 operations, all in the spec', () => {
+test('folders.mjs lists every spec operation (counts come from the spec, not a constant)', () => {
   const listed = FOLDERS.flatMap((f) => f.ops.map(([k]) => k));
-  assert.equal(listed.length, 124);
+  assert.equal(listed.length, specKeys.length);
   for (const k of listed) assert.ok(specKeys.includes(k), k);
+  // build-info.json (written by the build) agrees with the spec and with the collection.
+  assert.equal(buildInfo.operations, specKeys.length);
+  const counts = Object.fromEntries(collection.item.map((f) => [f.name, f.item.length]));
+  assert.deepEqual(buildInfo.folders, counts);
+  const apiRequests = collection.item.slice(1).flatMap((f) => f.item).filter((i) => isApi(i.request));
+  assert.equal(apiRequests.length, specKeys.length);
 });

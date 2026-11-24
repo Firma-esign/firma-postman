@@ -66,7 +66,7 @@ export const FOLDERS = [
   {
     name: 'Documents upload',
     description:
-      'Upload a large PDF or DOCX in two steps: this request returns a presigned `upload_url` and a `document_id`. PUT the file bytes to `upload_url` (no Authorization header on that PUT), then pass `document_id` (or several in `document_ids`) when you create a signing request or template. Inline base64 `document` bodies are fine for files up to about 4 MB.',
+      'Upload a large PDF or DOCX in two steps, then create with it. Inline base64 `document` bodies are fine for files up to about 4 MB.\n\n1. **Upload a document** returns a presigned `upload_url` and a `document_id`; its test script saves them in `uploadUrl` and `documentId`.\n2. **Upload the file bytes** PUTs the file to `{{uploadUrl}}`. It uses No Auth on purpose: your API key must never go to the upload URL.\n3. The next create call (**Create a draft signing request**, **Create and send a signing request** or **Create a template**) passes `"document_id": "{{documentId}}"` (or several ids in `document_ids`) instead of `document`.',
     ops: [['POST /documents', 'Upload a document (get an upload URL)']],
   },
   {
@@ -237,13 +237,13 @@ export function pathVariableFor(path, param) {
 
 // Collection variables (all empty; filled by the Getting started scripts or by you).
 export const COLLECTION_VARIABLES = [
-  ['templateId', 'Template id. Set by "List templates" in Getting started, or set it yourself.'],
-  ['signingRequestId', 'Signing request id. Set by "Create a draft signing request" in Getting started.'],
+  ['templateId', 'Template id used by the Templates and Signing requests folders. Set it yourself (from List templates); Getting started never changes it.'],
+  ['signingRequestId', 'Signing request id. Getting started step 3 fills it only when it is empty, and step 5 clears it when it deletes that draft.'],
   ['workspaceId', 'Workspace id (from List workspaces).'],
   ['webhookId', 'Webhook id (from List webhooks or Create a webhook).'],
   ['sealId', 'Organization seal id.'],
   ['domainId', 'Email domain id.'],
-  ['documentId', 'Document id inside a template or signing request, or from Upload a document.'],
+  ['documentId', 'Document id inside a template or signing request, or the document_id saved by Upload a document.'],
   ['signerId', 'Recipient (signer) id inside a signing request.'],
   ['sealParticipantId', 'Seal participant id inside a signing request.'],
   ['fieldId', 'Field id or custom field id.'],

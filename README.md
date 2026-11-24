@@ -13,6 +13,7 @@ The Postman collection, environment and public workspace kit for the [Firma](htt
 1. Import the collection and the environment into Postman.
 2. Select **Firma (production)** and paste your workspace API key (Firma dashboard: **Workspace Settings > API**) into `apiKey`. The key goes, as is, into the `Authorization` header.
 3. Run the **Getting started** folder: list templates, get a template, create a draft signing request, read it back, delete it. Nothing is sent.
+4. Never run the whole collection. Outside Getting started, every request other than GET is skipped unless the variable `allowWrites` is `true`; set it only while you send one request on purpose.
 
 ## Rebuild for a new API version
 
@@ -32,7 +33,8 @@ How the build works (`scripts/build-collection.mjs`):
 - `scripts/folders.mjs` decides the folder, order and name of every operation. An operation that is new in the spec and not listed there lands in a folder called "New in this API version" and the build prints a warning; an operation listed there but removed from the spec fails the build. Add new operations to `folders.mjs` when you see the warning.
 - Request bodies, parameter values and saved example responses come from the spec examples, or from a deterministic example built from the schema (`scripts/examples.mjs`). The same spec always produces the same file.
 - Each request links its docs.firma.dev API reference page, taken from the docs sitemap snapshot `spec/docs-pages.json` (only pages that exist are linked).
-- Addresses on example.com in request bodies become `{{recipientEmail}}` variables, so no request in the public collection emails a placeholder domain.
+- Every literal email address in a request body (any domain) becomes a `{{recipientEmail}}` variable, and `account_owner_email` is left out of the company update bodies, so no request in the public collection emails an address the user did not choose.
+- A collection-level pre-request script skips every request other than GET outside Getting started unless `allowWrites` is `true`, so a run of the whole collection cannot change the account or send. Account-wide writes say so in the first line of their description.
 - Send requests (create and send, send) carry the retry-safety rules in their descriptions.
 
 `spec/build-info.json` records the spec version and sha256 the collection was built from.
@@ -43,7 +45,7 @@ How the build works (`scripts/build-collection.mjs`):
 FIRMA_API_KEY=<test-mode key> npm run smoke
 ```
 
-Runs the Getting started folder with newman against the real API: one draft is created from a template and deleted. The key is read from the environment only. Set `FIRMA_TEMPLATE_ID` to choose the template (default: the newest one in the workspace).
+Runs the Getting started folder with newman against the real API: one draft is created from a template and deleted. The key is read from the environment only. Set `FIRMA_TEMPLATE_ID` to choose the template (default: the newest one in the workspace); it becomes the folder's own `gettingStartedTemplateId`.
 
 ## Links
 

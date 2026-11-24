@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "6aa39e5f-0fc7-4fcf-adf0-f6ee0e3fbe43",
     "name": "Firma E-Signature API",
-    "description": "Firma is an e-signature API: send documents for legally binding electronic signature from your own product, with templates, embedded editors and signing, webhooks, custom email domains and white labeling.\n\n## Authentication\n\nEvery request sends your workspace API key, as is, in the `Authorization` header. The collection does this for you from the `apiKey` variable.\n\n1. In the Firma dashboard, open **Workspace Settings > API** and copy the API key.\n2. Select the **Firma (production)** environment and paste the key into `apiKey` (a secret variable).\n\n## Start here\n\nRun the **Getting started** folder: it lists templates, reads one, creates a draft signing request, reads it back and deletes it. Nothing is sent.\n\n## Good to know\n\n- Base URL: `{{baseUrl}}` = https://api.firma.dev/functions/v1/signing-request-api\n- Rate limits are listed on each endpoint and in the guide: https://docs.firma.dev/guides/rate-limits\n- Errors answer with a JSON body that carries an `error` message and, for most errors, a machine-readable `code`.\n- Webhooks need the Enable Webhooks switch in the dashboard (see the Webhooks folder).\n\n## Links\n\n- Documentation: https://docs.firma.dev\n- Authentication guide: https://docs.firma.dev/guides/authentication\n- Privacy policy: https://firma.dev/legal/privacy-policy\n- Terms and conditions: https://firma.dev/legal/terms-conditions\n- Support: support@firma.dev\n\nGenerated from the Firma OpenAPI document version 01.45.00.",
+    "description": "Firma is an e-signature API: send documents for legally binding electronic signature from your own product, with templates, embedded editors and signing, webhooks, custom email domains and white labeling.\n\n## Authentication\n\nEvery request sends your workspace API key, as is, in the `Authorization` header. The collection does this for you from the `apiKey` variable.\n\n1. In the Firma dashboard, open **Workspace Settings > API** and copy the API key.\n2. Select the **Firma (production)** environment and paste the key into `apiKey` (a secret variable).\n\n## Start here\n\nRun the **Getting started** folder: it lists templates, reads one, creates a draft signing request, reads it back and deletes it. Nothing is sent.\n\n## Never run the whole collection\n\nRun single requests, or the Getting started folder. The other folders act on your live account: they create, change and delete templates, webhooks, settings and email templates, and they send signing requests. To protect you, a collection-level script skips every request other than GET outside Getting started unless the variable `allowWrites` is `true`; the console names each skipped request. Set `allowWrites` to `true` only while you send the one request you mean to send, then clear it again.\n\n## Good to know\n\n- Base URL: `{{baseUrl}}` = https://api.firma.dev/functions/v1/signing-request-api\n- Rate limits are listed on each endpoint and in the guide: https://docs.firma.dev/guides/rate-limits\n- Errors answer with a JSON body that carries an `error` message and, for most errors, a machine-readable `code`.\n- Webhooks need the Enable Webhooks switch in the dashboard (see the Webhooks folder).\n\n## Links\n\n- Documentation: https://docs.firma.dev\n- Authentication guide: https://docs.firma.dev/guides/authentication\n- Privacy policy: https://firma.dev/legal/privacy-policy\n- Terms and conditions: https://firma.dev/legal/terms-conditions\n- Support: support@firma.dev\n\nGenerated from the Firma OpenAPI document version 01.45.00.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "version": "01.45.00"
   },
@@ -10,13 +10,13 @@
     {
       "id": "11f8fe0e-0297-4d9e-aa76-40bdec262112",
       "name": "Getting started",
-      "description": "Five requests that walk the basic flow. Run them in order (or run the folder with the Collection Runner):\n\n1. List templates (saves a template id)\n2. Get a template\n3. Create a draft signing request (a draft sends no email)\n4. Read the draft back\n5. Delete the draft\n\nBefore you start: select the **Firma (production)** environment and paste your API key into `apiKey` (Firma dashboard: Workspace Settings > API). The workspace needs at least one template.\n\nGuide: https://docs.firma.dev/guides/complete-setup-guide",
+      "description": "Five requests that walk the basic flow. Run them in order (or run the folder with the Collection Runner):\n\n1. List templates (saves a template id)\n2. Get a template\n3. Create a draft signing request (a draft sends no email)\n4. Read the draft back\n5. Delete the draft\n\nBefore you start: select the **Firma (production)** environment and paste your API key into `apiKey` (Firma dashboard: Workspace Settings > API). The workspace needs at least one template.\n\nThis folder uses its own variable `gettingStartedTemplateId`; it never sets the shared `templateId`, so the Templates folder never acts on a template you did not choose. Steps 3 and 5 are the only writes that run without `allowWrites`.\n\nGuide: https://docs.firma.dev/guides/complete-setup-guide",
       "item": [
         {
           "id": "7fff175c-e988-4454-a0e5-94d14ee3da3e",
           "name": "1. List templates",
           "request": {
-            "description": "Lists the templates in the workspace of your API key, newest first. The test script saves the first template id in the collection variable `templateId` (to use another template, set `templateId` in your environment instead).\n\nRetrieve a paginated list of templates\n\nAPI reference: https://docs.firma.dev/api-reference/templates/list-templates",
+            "description": "Lists the templates in the workspace of your API key, newest first. The test script saves the first template id in the collection variable `gettingStartedTemplateId`, which only this folder uses (to walk through another template, set `gettingStartedTemplateId` in your environment). The shared `templateId` used by the Templates folder is never set for you.\n\nRetrieve a paginated list of templates\n\nAPI reference: https://docs.firma.dev/api-reference/templates/list-templates",
             "url": {
               "raw": "{{baseUrl}}/templates",
               "path": [
@@ -325,10 +325,10 @@
                   "const body = pm.response.json();",
                   "pm.test('Response has a results array', () => pm.expect(body.results).to.be.an('array'));",
                   "pm.test('The workspace has at least one template (create one in the Firma dashboard first)', () => pm.expect(body.results.length).to.be.above(0));",
-                  "if (pm.environment.get('templateId')) {",
-                  "  console.log('Using templateId from the environment');",
+                  "if (pm.environment.get('gettingStartedTemplateId')) {",
+                  "  console.log('Using gettingStartedTemplateId from the environment');",
                   "} else if (body.results && body.results.length > 0) {",
-                  "  pm.collectionVariables.set('templateId', body.results[0].id);",
+                  "  pm.collectionVariables.set('gettingStartedTemplateId', body.results[0].id);",
                   "}"
                 ]
               }
@@ -353,7 +353,7 @@
               "variable": [
                 {
                   "disabled": false,
-                  "value": "{{templateId}}",
+                  "value": "{{gettingStartedTemplateId}}",
                   "key": "id",
                   "description": "(Required) "
                 }
@@ -385,7 +385,7 @@
                   "variable": [
                     {
                       "disabled": false,
-                      "value": "{{templateId}}",
+                      "value": "{{gettingStartedTemplateId}}",
                       "key": "id",
                       "description": "(Required) "
                     }
@@ -428,7 +428,7 @@
                   "variable": [
                     {
                       "disabled": false,
-                      "value": "{{templateId}}",
+                      "value": "{{gettingStartedTemplateId}}",
                       "key": "id",
                       "description": "(Required) "
                     }
@@ -471,7 +471,7 @@
                   "variable": [
                     {
                       "disabled": false,
-                      "value": "{{templateId}}",
+                      "value": "{{gettingStartedTemplateId}}",
                       "key": "id",
                       "description": "(Required) "
                     }
@@ -514,7 +514,7 @@
                   "variable": [
                     {
                       "disabled": false,
-                      "value": "{{templateId}}",
+                      "value": "{{gettingStartedTemplateId}}",
                       "key": "id",
                       "description": "(Required) "
                     }
@@ -549,7 +549,7 @@
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test('Returns the requested template', () => pm.expect(body.id).to.eql(pm.variables.get('templateId')));"
+                  "pm.test('Returns the requested template', () => pm.expect(body.id).to.eql(pm.variables.get('gettingStartedTemplateId')));"
                 ]
               }
             }
@@ -559,7 +559,7 @@
           "id": "b933a7d5-7fa3-482a-a207-ce23388c4904",
           "name": "3. Create a draft signing request",
           "request": {
-            "description": "Creates a **draft** signing request from the template. A draft is not sent: no email goes out. Step 5 deletes it. The test script saves its id in `draftSigningRequestId`.\n\nCreates a **draft**: nothing is emailed until you call **Send a draft signing request**. Provide exactly one document source: `template_id`, `document` (base64 PDF or DOCX), `document_id` (from **Upload a document**) or `document_ids`. With `template_id`, the template recipients and fields are copied; add `recipients` (matched by `template_user_id`) to fill in names and emails.\n\nCreate a new signing request either from a PDF document (document-based) or from an existing template (template-based). For document-based creation, allow_editing_before_sending is automatically set to true. For template-based creation, properties are inherited from the template and can be overridden.\n\n**Temporary ID Pattern**: For document-based creation, you can reference recipients before they're created using temporary IDs (format: 'temp_X' where X is any identifier, e.g., 'temp_1', 'temp_alice'). Use these temporary IDs in recipient.id, field.recipient_id, and reminder.recipient_id. The API validates all references and automatically maps temporary IDs to real UUIDs after recipients are created. The response contains only real UUIDs.\n\n**Temporary ID Validation**: Temporary IDs must start with 'temp_', be unique across all recipients in the request, and all field/reminder references must point to recipients defined in the same request. Invalid format, duplicate IDs, or missing recipient references return a 400 error with detailed validation messages.\n\nAPI reference: https://docs.firma.dev/api-reference/signing-requests/create-signing-request",
+            "description": "Creates a **draft** signing request from the template. A draft is not sent: no email goes out. Step 5 deletes it. The test script saves its id in `draftSigningRequestId` (and in `signingRequestId` when that is empty). While a draft from an earlier run is still held in `draftSigningRequestId`, this request is skipped: run step 5 first, so no draft is left behind.\n\nCreates a **draft**: nothing is emailed until you call **Send a draft signing request**. Provide exactly one document source: `template_id`, `document` (base64 PDF or DOCX), `document_id` (from **Upload a document**) or `document_ids`. With `template_id`, the template recipients and fields are copied; add `recipients` (matched by `template_user_id`) to fill in names and emails.\n\nCreate a new signing request either from a PDF document (document-based) or from an existing template (template-based). For document-based creation, allow_editing_before_sending is automatically set to true. For template-based creation, properties are inherited from the template and can be overridden.\n\n**Temporary ID Pattern**: For document-based creation, you can reference recipients before they're created using temporary IDs (format: 'temp_X' where X is any identifier, e.g., 'temp_1', 'temp_alice'). Use these temporary IDs in recipient.id, field.recipient_id, and reminder.recipient_id. The API validates all references and automatically maps temporary IDs to real UUIDs after recipients are created. The response contains only real UUIDs.\n\n**Temporary ID Validation**: Temporary IDs must start with 'temp_', be unique across all recipients in the request, and all field/reminder references must point to recipients defined in the same request. Invalid format, duplicate IDs, or missing recipient references return a 400 error with detailed validation messages.\n\nAPI reference: https://docs.firma.dev/api-reference/signing-requests/create-signing-request",
             "url": {
               "raw": "{{baseUrl}}/signing-requests",
               "path": [
@@ -584,7 +584,7 @@
             "method": "POST",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+              "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
               "options": {
                 "raw": {
                   "language": "json",
@@ -622,7 +622,7 @@
                 "method": "POST",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+                  "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -671,7 +671,7 @@
                 "method": "POST",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+                  "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -720,7 +720,7 @@
                 "method": "POST",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+                  "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -769,7 +769,7 @@
                 "method": "POST",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+                  "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -818,7 +818,7 @@
                 "method": "POST",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+                  "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -867,7 +867,7 @@
                 "method": "POST",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+                  "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -916,7 +916,7 @@
                 "method": "POST",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+                  "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -965,7 +965,7 @@
                 "method": "POST",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+                  "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -1014,7 +1014,7 @@
                 "method": "POST",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"template_id\": \"{{templateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
+                  "raw": "{\n  \"template_id\": \"{{gettingStartedTemplateId}}\",\n  \"name\": \"Postman getting started draft\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -1038,6 +1038,19 @@
           ],
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const held = pm.collectionVariables.get('draftSigningRequestId');",
+                  "if (held) {",
+                  "  console.log('Draft ' + held + ' from an earlier step 3 is still held in draftSigningRequestId. Run step 5 first to delete it (or clear the variable if you deleted it yourself). Skipping step 3 so that no second draft is created.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1048,7 +1061,7 @@
                   "pm.test('Returns an id', () => pm.expect(body.id).to.be.a('string').and.not.empty);",
                   "if (body && body.id) {",
                   "  pm.collectionVariables.set('draftSigningRequestId', body.id);",
-                  "  pm.collectionVariables.set('signingRequestId', body.id);",
+                  "  if (!pm.collectionVariables.get('signingRequestId')) pm.collectionVariables.set('signingRequestId', body.id);",
                   "}"
                 ]
               }
@@ -1280,7 +1293,7 @@
           "id": "a75323ad-b00e-4db0-a851-32917d4b6235",
           "name": "5. Delete the draft",
           "request": {
-            "description": "Deletes the draft created in step 3 (only unsent drafts can be deleted; a sent request answers 409 `ALREADY_SENT`, use cancel instead). The request is skipped when step 3 did not create a draft in this collection.\n\nDeletes an unsent (draft) signing request. Only signing requests that have not been sent can be deleted. For sent signing requests, use the cancel endpoint instead.\n\nAPI reference: https://docs.firma.dev/api-reference/signing-requests/delete-a-signing-request",
+            "description": "Deletes the draft created in step 3 (only unsent drafts can be deleted; a sent request answers 409 `ALREADY_SENT`, use cancel instead). The request is skipped when step 3 did not create a draft in this collection. Only a 200 answer clears `draftSigningRequestId` (and `signingRequestId` when it names the same draft); after any other answer the id stays, and the console says which draft is still there.\n\nDeletes an unsent (draft) signing request. Only signing requests that have not been sent can be deleted. For sent signing requests, use the cancel endpoint instead.\n\nAPI reference: https://docs.firma.dev/api-reference/signing-requests/delete-a-signing-request",
             "url": {
               "raw": "{{baseUrl}}/signing-requests/:id",
               "path": [
@@ -1543,10 +1556,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "const draftId = pm.collectionVariables.get('draftSigningRequestId');",
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test('Deleted the draft from step 3', () => pm.expect(body.signing_request_id).to.eql(pm.collectionVariables.get('draftSigningRequestId')));",
-                  "pm.collectionVariables.unset('draftSigningRequestId');"
+                  "if (pm.response.code === 200) {",
+                  "  let body = {};",
+                  "  try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "  pm.test('Deleted the draft from step 3', () => pm.expect(body.signing_request_id).to.eql(draftId));",
+                  "  pm.collectionVariables.unset('draftSigningRequestId');",
+                  "  if (pm.collectionVariables.get('signingRequestId') === draftId) pm.collectionVariables.unset('signingRequestId');",
+                  "} else {",
+                  "  console.log('The delete answered ' + pm.response.code + ': draft ' + draftId + ' is still kept in draftSigningRequestId. Send step 5 again, or delete the draft in the Firma dashboard and clear the variable.');",
+                  "}"
                 ]
               }
             }
@@ -17872,13 +17892,13 @@
     {
       "id": "1208b241-e75d-4d2e-a008-e500c9d91e9e",
       "name": "Documents upload",
-      "description": "Upload a large PDF or DOCX in two steps: this request returns a presigned `upload_url` and a `document_id`. PUT the file bytes to `upload_url` (no Authorization header on that PUT), then pass `document_id` (or several in `document_ids`) when you create a signing request or template. Inline base64 `document` bodies are fine for files up to about 4 MB.",
+      "description": "Upload a large PDF or DOCX in two steps, then create with it. Inline base64 `document` bodies are fine for files up to about 4 MB.\n\n1. **Upload a document** returns a presigned `upload_url` and a `document_id`; its test script saves them in `uploadUrl` and `documentId`.\n2. **Upload the file bytes** PUTs the file to `{{uploadUrl}}`. It uses No Auth on purpose: your API key must never go to the upload URL.\n3. The next create call (**Create a draft signing request**, **Create and send a signing request** or **Create a template**) passes `\"document_id\": \"{{documentId}}\"` (or several ids in `document_ids`) instead of `document`.",
       "item": [
         {
           "id": "faeac3e8-7c55-4a9b-ab39-d32e6db894b2",
           "name": "Upload a document (get an upload URL)",
           "request": {
-            "description": "Request a presigned upload URL for a document. Upload the file directly to the returned URL, then pass the document_id when creating a signing request. Use this for documents larger than 5MB that exceed the inline base64 request size limit.\n\nAPI reference: https://docs.firma.dev/api-reference/signing-requests/upload-document",
+            "description": "Step 1 of 2. The test script saves `upload_url` in `uploadUrl` and `document_id` in `documentId`; then send **Upload the file bytes**. `content_type` here must match the file you upload.\n\nRequest a presigned upload URL for a document. Upload the file directly to the returned URL, then pass the document_id when creating a signing request. Use this for documents larger than 5MB that exceed the inline base64 request size limit.\n\nAPI reference: https://docs.firma.dev/api-reference/signing-requests/upload-document",
             "url": {
               "raw": "{{baseUrl}}/documents",
               "path": [
@@ -18109,7 +18129,54 @@
               "cookie": [],
               "body": "{\n  \"error\": \"Request exceeds the 6,291,456-byte payload limit. Upload large files with POST /documents and pass document_id / document_ids instead of inline base64.\",\n  \"code\": \"REQUEST_TOO_LARGE\"\n}"
             }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns upload_url and document_id', () => { pm.expect(body.upload_url).to.be.a('string').and.not.empty; pm.expect(body.document_id).to.be.a('string').and.not.empty; });",
+                  "if (body && body.upload_url && body.document_id) {",
+                  "  pm.collectionVariables.set('uploadUrl', body.upload_url);",
+                  "  pm.collectionVariables.set('documentId', body.document_id);",
+                  "}"
+                ]
+              }
+            }
           ]
+        },
+        {
+          "id": "e70b6468-3e4a-4660-a1b9-a5df6999b15f",
+          "name": "Upload the file bytes",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/pdf"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": ""
+              }
+            },
+            "url": {
+              "raw": "{{uploadUrl}}",
+              "host": [
+                "{{uploadUrl}}"
+              ]
+            },
+            "description": "Step 2 of 2. Uploads the file to the presigned `upload_url` saved by **Upload a document** (valid for one hour). Choose the file under **Body > binary**; its type must match the `content_type` you sent (`Content-Type` here is `application/pdf`; change both for a DOCX).\n\nThis request uses **No Auth** on purpose: the upload URL carries its own token, and your Firma API key must never be sent to it.\n\nNext: create the signing request or template with `\"document_id\": \"{{documentId}}\"` (or several ids in `document_ids`) instead of an inline `document`."
+          },
+          "response": []
         }
       ]
     },
@@ -18690,7 +18757,7 @@
           "id": "fd495d60-7201-46e4-afc6-2290c38b4c34",
           "name": "Create a webhook",
           "request": {
-            "description": "Create a new webhook\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/create-webhook",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nCreate a new webhook\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/create-webhook",
             "url": {
               "raw": "{{baseUrl}}/webhooks",
               "path": [
@@ -19134,7 +19201,7 @@
           "id": "7d56eded-6905-4654-a868-a67dfbdd5db7",
           "name": "Update a webhook",
           "request": {
-            "description": "Update an existing webhook\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/update-webhook",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpdate an existing webhook\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/update-webhook",
             "url": {
               "raw": "{{baseUrl}}/webhooks/:id",
               "path": [
@@ -19680,7 +19747,7 @@
           "id": "5b1e84a2-9e4c-4316-af2f-c2af7f7ef823",
           "name": "Delete a webhook",
           "request": {
-            "description": "Soft delete a webhook by ID. This marks the webhook as deleted but retains the data.\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/delete-a-webhook",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nSoft delete a webhook by ID. This marks the webhook as deleted but retains the data.\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/delete-a-webhook",
             "url": {
               "raw": "{{baseUrl}}/webhooks/:id",
               "path": [
@@ -20059,7 +20126,7 @@
           "id": "4e0f5416-ad52-435a-aaa0-81159d5a360e",
           "name": "Rotate the webhook signing secret",
           "request": {
-            "description": "Generates a new webhook signing secret for the company. For 7 days after the rotation, Firma also signs deliveries with the previous secret in `X-Firma-Signature-Old`. Only one previous secret is kept: rotating again within the 7 days replaces it. A secret can be rotated once per hour; a second call within the hour returns `429` with code `COOLDOWN_ACTIVE`.\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/rotate-webhook-signing-secret",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nGenerates a new webhook signing secret for the company. For 7 days after the rotation, Firma also signs deliveries with the previous secret in `X-Firma-Signature-Old`. Only one previous secret is kept: rotating again within the 7 days replaces it. A secret can be rotated once per hour; a second call within the hour returns `429` with code `COOLDOWN_ACTIVE`.\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/rotate-webhook-signing-secret",
             "url": {
               "raw": "{{baseUrl}}/webhooks/rotate-secret",
               "path": [
@@ -20277,7 +20344,7 @@
           "id": "4dd7c5bf-8a0c-4078-a43f-6439a190bcb9",
           "name": "Rotate the workspace webhook secret",
           "request": {
-            "description": "Generates a new webhook signing secret for the workspace. For 7 days after the rotation, Firma also signs the workspace's deliveries with the previous secret in `X-Firma-Signature-Old`. Only one previous secret is kept: rotating again within the 7 days replaces it. A secret can be rotated once per hour; a second call within the hour returns `429` with code `COOLDOWN_ACTIVE`.\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/rotate-workspace-webhook-secret",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nGenerates a new webhook signing secret for the workspace. For 7 days after the rotation, Firma also signs the workspace's deliveries with the previous secret in `X-Firma-Signature-Old`. Only one previous secret is kept: rotating again within the 7 days replaces it. A secret can be rotated once per hour; a second call within the hour returns `429` with code `COOLDOWN_ACTIVE`.\n\nAPI reference: https://docs.firma.dev/api-reference/webhooks/rotate-workspace-webhook-secret",
             "url": {
               "raw": "{{baseUrl}}/workspaces/:id/webhooks/rotate-secret",
               "path": [
@@ -21114,7 +21181,7 @@
           "id": "aa140886-0273-4230-a2b4-f285d8d4d847",
           "name": "Create a workspace",
           "request": {
-            "description": "Create a new workspace for the authenticated company. All workspaces are created as non-protected by default. The protected status can only be set during company account creation.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/create-a-new-workspace",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nCreate a new workspace for the authenticated company. All workspaces are created as non-protected by default. The protected status can only be set during company account creation.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/create-a-new-workspace",
             "url": {
               "raw": "{{baseUrl}}/workspaces",
               "path": [
@@ -21351,7 +21418,7 @@
           "id": "5907073b-dec5-490f-a822-ed743761d301",
           "name": "Update a workspace (partial)",
           "request": {
-            "description": "Update specific workspace fields. Only the name can be updated via API. The protected field is read-only and can only be set during company account creation.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/partially-update-a-workspace",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpdate specific workspace fields. Only the name can be updated via API. The protected field is read-only and can only be set during company account creation.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/partially-update-a-workspace",
             "url": {
               "raw": "{{baseUrl}}/workspaces/:id",
               "path": [
@@ -21742,7 +21809,7 @@
           "id": "a42f0fcc-fd65-4f99-adfd-030e7cae3e16",
           "name": "Update a workspace (full)",
           "request": {
-            "description": "Update an existing workspace's information. This is a full replacement operation requiring the name field.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/update-a-workspace",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpdate an existing workspace's information. This is a full replacement operation requiring the name field.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/update-a-workspace",
             "url": {
               "raw": "{{baseUrl}}/workspaces/:id",
               "path": [
@@ -22288,7 +22355,7 @@
           "id": "755bcbca-55db-4531-a66c-d99c8c9b3bc0",
           "name": "Update workspace settings",
           "request": {
-            "description": "API reference: https://docs.firma.dev/api-reference/workspace-settings/update-workspace-settings",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nAPI reference: https://docs.firma.dev/api-reference/workspace-settings/update-workspace-settings",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/settings",
               "path": [
@@ -22628,7 +22695,7 @@
           "id": "2e4fab5e-7f4d-4e70-a53c-49f89e468d53",
           "name": "Upload a workspace logo",
           "request": {
-            "description": "Upload a logo for a specific workspace. Overrides the company logo on certificates and emails for this workspace. Accepts PNG or JPEG, max 2MB.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/upload-workspace-logo",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpload a logo for a specific workspace. Overrides the company logo on certificates and emails for this workspace. Accepts PNG or JPEG, max 2MB.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/upload-workspace-logo",
             "url": {
               "raw": "{{baseUrl}}/workspaces/:id/logo",
               "path": [
@@ -22794,7 +22861,7 @@
           "id": "de99ec08-43f9-4ce4-a7c0-724112a5885b",
           "name": "Remove the workspace logo",
           "request": {
-            "description": "Remove the workspace logo. Certificates will fall back to the company logo, or the Firma default.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/remove-workspace-logo",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nRemove the workspace logo. Certificates will fall back to the company logo, or the Firma default.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/remove-workspace-logo",
             "url": {
               "raw": "{{baseUrl}}/workspaces/:id/logo",
               "path": [
@@ -22874,7 +22941,7 @@
           "id": "98c2eb61-9b5e-401b-a82f-6d7443838b9e",
           "name": "Regenerate the workspace API key",
           "request": {
-            "description": "Regenerates the API key for a workspace. Sets 24-hour expiration on existing active keys and creates a new key. Cannot be used on protected workspaces. Rate limited to 1 request per minute.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/regenerate-workspace-api-key",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nRegenerates the API key for a workspace. Sets 24-hour expiration on existing active keys and creates a new key. Cannot be used on protected workspaces. Rate limited to 1 request per minute.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/regenerate-workspace-api-key",
             "url": {
               "raw": "{{baseUrl}}/workspaces/:id/api-key/regenerate",
               "path": [
@@ -23279,7 +23346,7 @@
           "id": "d4b292a5-2d5a-4433-a17b-092cb0f5a1f0",
           "name": "Expire pending workspace API keys",
           "request": {
-            "description": "Immediately expires all pending API keys (those with expires_at set) for a workspace. Useful after verifying that the new key works correctly. Cannot be used on protected workspaces. Rate limited to 1 request per minute.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/expire-pending-api-keys",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nImmediately expires all pending API keys (those with expires_at set) for a workspace. Useful after verifying that the new key works correctly. Cannot be used on protected workspaces. Rate limited to 1 request per minute.\n\nAPI reference: https://docs.firma.dev/api-reference/workspaces/expire-pending-api-keys",
             "url": {
               "raw": "{{baseUrl}}/workspaces/:id/api-key/expire",
               "path": [
@@ -23823,7 +23890,7 @@
           "id": "ccc48916-9aee-43ab-a569-0af4829d1c5a",
           "name": "Update company information (partial)",
           "request": {
-            "description": "Update specific company fields. Only provided fields will be updated. At least one field must be provided.\n\nAPI reference: https://docs.firma.dev/api-reference/company/partially-update-company-information",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpdate specific company fields. Only provided fields will be updated. At least one field must be provided.\n\nAPI reference: https://docs.firma.dev/api-reference/company/partially-update-company-information",
             "url": {
               "raw": "{{baseUrl}}/company",
               "path": [
@@ -24158,7 +24225,7 @@
           "id": "b3f10bfe-b5c6-46b0-a0a6-2405a2436e17",
           "name": "Update company information (full)",
           "request": {
-            "description": "Update all company details. This is a full replacement operation requiring all fields except icon_url.\n\nAPI reference: https://docs.firma.dev/api-reference/company/update-company-information",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpdate all company details. This is a full replacement operation requiring all fields except icon_url.\n\nAPI reference: https://docs.firma.dev/api-reference/company/update-company-information",
             "url": {
               "raw": "{{baseUrl}}/company",
               "path": [
@@ -24183,7 +24250,7 @@
             "method": "PUT",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"account_owner_email\": \"jane@acme.com\",\n  \"website\": \"https://www.acme.com\"\n}",
+              "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"website\": \"https://www.acme.com\"\n}",
               "options": {
                 "raw": {
                   "language": "json",
@@ -24221,7 +24288,7 @@
                 "method": "PUT",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"account_owner_email\": \"jane@acme.com\",\n  \"website\": \"https://www.acme.com\"\n}",
+                  "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"website\": \"https://www.acme.com\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -24270,7 +24337,7 @@
                 "method": "PUT",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"account_owner_email\": \"jane@acme.com\",\n  \"website\": \"https://www.acme.com\"\n}",
+                  "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"website\": \"https://www.acme.com\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -24319,7 +24386,7 @@
                 "method": "PUT",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"account_owner_email\": \"jane@acme.com\",\n  \"website\": \"https://www.acme.com\"\n}",
+                  "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"website\": \"https://www.acme.com\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -24368,7 +24435,7 @@
                 "method": "PUT",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"account_owner_email\": \"jane@acme.com\",\n  \"website\": \"https://www.acme.com\"\n}",
+                  "raw": "{\n  \"name\": \"Acme Corporation Ltd\",\n  \"account_owner\": \"Jane Smith\",\n  \"website\": \"https://www.acme.com\"\n}",
                   "options": {
                     "raw": {
                       "language": "json",
@@ -24567,7 +24634,7 @@
           "id": "11b7611e-a650-439e-aff1-d5dec2e4e0c0",
           "name": "Update company settings",
           "request": {
-            "description": "Update company settings. Only provided fields will be updated.\n\nAPI reference: https://docs.firma.dev/api-reference/company/update-company-settings",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpdate company settings. Only provided fields will be updated.\n\nAPI reference: https://docs.firma.dev/api-reference/company/update-company-settings",
             "url": {
               "raw": "{{baseUrl}}/company/settings",
               "path": [
@@ -24809,7 +24876,7 @@
           "id": "bca6349c-7df1-4d49-a710-9cb180c0bce1",
           "name": "Upload the company logo",
           "request": {
-            "description": "Upload a logo image for the company. Accepts PNG or JPEG, max 2MB. Replaces any existing logo.\n\nAPI reference: https://docs.firma.dev/api-reference/company/upload-company-logo",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpload a logo image for the company. Accepts PNG or JPEG, max 2MB. Replaces any existing logo.\n\nAPI reference: https://docs.firma.dev/api-reference/company/upload-company-logo",
             "url": {
               "raw": "{{baseUrl}}/company/logo",
               "path": [
@@ -24951,7 +25018,7 @@
           "id": "13ed3425-4a97-47c9-ab86-d4c6ab7e12c0",
           "name": "Remove the company logo",
           "request": {
-            "description": "Remove the company logo. Certificates will use the Firma default logo.\n\nAPI reference: https://docs.firma.dev/api-reference/company/remove-company-logo",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nRemove the company logo. Certificates will use the Firma default logo.\n\nAPI reference: https://docs.firma.dev/api-reference/company/remove-company-logo",
             "url": {
               "raw": "{{baseUrl}}/company/logo",
               "path": [
@@ -25158,7 +25225,7 @@
           "id": "97fb2e58-2407-4877-ae42-7fb0020fdb3d",
           "name": "Add a company domain",
           "request": {
-            "description": "Add a new email domain for the company. This initiates the domain verification process. After creation, you must:\n1. Add a TXT record to your DNS with the verification token\n2. Call POST /company/domains/{id}/verify-ownership to verify domain ownership\n3. Call POST /company/domains/{id}/finalize to register with email provider\n4. Add the returned DNS records (SPF, DKIM, etc.)\n5. Call POST /company/domains/{id}/verify-dns to complete verification\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/add-company-domain",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nAdd a new email domain for the company. This initiates the domain verification process. After creation, you must:\n1. Add a TXT record to your DNS with the verification token\n2. Call POST /company/domains/{id}/verify-ownership to verify domain ownership\n3. Call POST /company/domains/{id}/finalize to register with email provider\n4. Add the returned DNS records (SPF, DKIM, etc.)\n5. Call POST /company/domains/{id}/verify-dns to complete verification\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/add-company-domain",
             "url": {
               "raw": "{{baseUrl}}/company/domains",
               "path": [
@@ -25662,7 +25729,7 @@
           "id": "e3921385-6c77-4e77-a25b-662409e65720",
           "name": "Verify company domain ownership",
           "request": {
-            "description": "Verify domain ownership by checking the TXT record. Call this after adding the verification TXT record to your DNS. DNS propagation may take up to 48 hours, but typically completes within minutes.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/verify-domain-ownership",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nVerify domain ownership by checking the TXT record. Call this after adding the verification TXT record to your DNS. DNS propagation may take up to 48 hours, but typically completes within minutes.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/verify-domain-ownership",
             "url": {
               "raw": "{{baseUrl}}/company/domains/:id/verify-ownership",
               "path": [
@@ -25969,7 +26036,7 @@
           "id": "15ca02da-3feb-4b13-a90a-90e3c915e6bb",
           "name": "Verify company domain DNS records",
           "request": {
-            "description": "Verify that all required DNS records (SPF, DKIM, DMARC) are properly configured. Call this after adding all DNS records from the finalize step. Once verified, the domain is ready for sending emails.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/verify-dns-records",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nVerify that all required DNS records (SPF, DKIM, DMARC) are properly configured. Call this after adding all DNS records from the finalize step. Once verified, the domain is ready for sending emails.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/verify-dns-records",
             "url": {
               "raw": "{{baseUrl}}/company/domains/:id/verify-dns",
               "path": [
@@ -26276,7 +26343,7 @@
           "id": "cc0960fe-dd7e-49da-a874-dbcaa9866a98",
           "name": "Finalize a company domain",
           "request": {
-            "description": "Finalize domain setup by registering with the email provider. This returns the DNS records (SPF, DKIM, DMARC) that must be added to enable email sending. Can only be called after domain ownership is verified.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/finalize-domain-setup",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nFinalize domain setup by registering with the email provider. This returns the DNS records (SPF, DKIM, DMARC) that must be added to enable email sending. Can only be called after domain ownership is verified.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/finalize-domain-setup",
             "url": {
               "raw": "{{baseUrl}}/company/domains/:id/finalize",
               "path": [
@@ -26583,7 +26650,7 @@
           "id": "2cebf55b-1ce7-4861-a637-99a441d8e0c4",
           "name": "Set the primary company domain",
           "request": {
-            "description": "Set a domain as the primary sending domain for the company. Only fully verified domains (domain_status=1) can be set as primary.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/set-primary-domain",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nSet a domain as the primary sending domain for the company. Only fully verified domains (domain_status=1) can be set as primary.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/set-primary-domain",
             "url": {
               "raw": "{{baseUrl}}/company/domains/:id/set-primary",
               "path": [
@@ -26845,7 +26912,7 @@
           "id": "bfc40f39-2eb5-414e-a42c-23a0fafe7dc3",
           "name": "Delete a company domain",
           "request": {
-            "description": "Remove a domain from the company. If the domain is the primary or only domain, sending reverts to the company or default sender.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/delete-company-domain",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nRemove a domain from the company. If the domain is the primary or only domain, sending reverts to the company or default sender.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/delete-company-domain",
             "url": {
               "raw": "{{baseUrl}}/company/domains/:id",
               "path": [
@@ -27269,7 +27336,7 @@
           "id": "2f32a507-0eb6-40ae-a883-d624ef57fc49",
           "name": "Add a workspace domain",
           "request": {
-            "description": "Add a new email domain for a specific workspace. This initiates the domain verification process. After creation, you must:\n1. Add a TXT record to your DNS with the verification token\n2. Call POST /workspace/{workspace_id}/domains/{id}/verify-ownership to verify domain ownership\n3. Call POST /workspace/{workspace_id}/domains/{id}/finalize to register with email provider\n4. Add the returned DNS records (SPF, DKIM, etc.)\n5. Call POST /workspace/{workspace_id}/domains/{id}/verify-dns to complete verification\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/add-workspace-domain",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nAdd a new email domain for a specific workspace. This initiates the domain verification process. After creation, you must:\n1. Add a TXT record to your DNS with the verification token\n2. Call POST /workspace/{workspace_id}/domains/{id}/verify-ownership to verify domain ownership\n3. Call POST /workspace/{workspace_id}/domains/{id}/finalize to register with email provider\n4. Add the returned DNS records (SPF, DKIM, etc.)\n5. Call POST /workspace/{workspace_id}/domains/{id}/verify-dns to complete verification\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/add-workspace-domain",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/domains",
               "path": [
@@ -27914,7 +27981,7 @@
           "id": "1ee7649d-0211-420c-a980-2f1fce81c9aa",
           "name": "Verify workspace domain ownership",
           "request": {
-            "description": "Verify domain ownership by checking the TXT record. Call this after adding the verification TXT record to your DNS. DNS propagation may take up to 48 hours, but typically completes within minutes.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/verify-workspace-domain-ownership",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nVerify domain ownership by checking the TXT record. Call this after adding the verification TXT record to your DNS. DNS propagation may take up to 48 hours, but typically completes within minutes.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/verify-workspace-domain-ownership",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/domains/:id/verify-ownership",
               "path": [
@@ -28270,7 +28337,7 @@
           "id": "47d972cc-4643-4cf7-a60a-422e387f4ea2",
           "name": "Verify workspace domain DNS records",
           "request": {
-            "description": "Verify that all required DNS records (SPF, DKIM, DMARC) are properly configured. Call this after adding all DNS records from the finalize step. Once verified, the domain is ready for sending emails.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/verify-workspace-domain-dns-records",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nVerify that all required DNS records (SPF, DKIM, DMARC) are properly configured. Call this after adding all DNS records from the finalize step. Once verified, the domain is ready for sending emails.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/verify-workspace-domain-dns-records",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/domains/:id/verify-dns",
               "path": [
@@ -28626,7 +28693,7 @@
           "id": "07bd9e06-481a-4114-a2a0-65d765ba5ac8",
           "name": "Finalize a workspace domain",
           "request": {
-            "description": "Finalize domain setup by registering with the email provider. This returns the DNS records (SPF, DKIM, DMARC) that must be added to enable email sending. Can only be called after domain ownership is verified.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/finalize-workspace-domain-setup",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nFinalize domain setup by registering with the email provider. This returns the DNS records (SPF, DKIM, DMARC) that must be added to enable email sending. Can only be called after domain ownership is verified.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/finalize-workspace-domain-setup",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/domains/:id/finalize",
               "path": [
@@ -28982,7 +29049,7 @@
           "id": "cba7ea2b-7475-4f42-afa8-bd74504e9a92",
           "name": "Set the primary workspace domain",
           "request": {
-            "description": "Set a domain as the primary sending domain for the workspace. Only fully verified domains (domain_status=1) can be set as primary.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/set-primary-workspace-domain",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nSet a domain as the primary sending domain for the workspace. Only fully verified domains (domain_status=1) can be set as primary.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/set-primary-workspace-domain",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/domains/:id/set-primary",
               "path": [
@@ -29286,7 +29353,7 @@
           "id": "e258b9c2-f321-4b51-a1a5-29b13d7ab989",
           "name": "Delete a workspace domain",
           "request": {
-            "description": "Remove a domain from the workspace. If the domain is the primary or only domain, sending reverts to the company or default sender.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/delete-workspace-domain",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nRemove a domain from the workspace. If the domain is the primary or only domain, sending reverts to the company or default sender.\n\nAPI reference: https://docs.firma.dev/api-reference/email-domains/delete-workspace-domain",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/domains/:id",
               "path": [
@@ -30017,7 +30084,7 @@
           "id": "39ea8c8b-41e8-4321-a6e2-18b53caee56f",
           "name": "Create or update a company email template",
           "request": {
-            "description": "Create or update a company-level email template for a specific type. Company templates are used as defaults for workspaces without workspace-specific templates.\n\nAPI reference: https://docs.firma.dev/api-reference/email-templates/create-or-update-company-email-template",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nCreate or update a company-level email template for a specific type. Company templates are used as defaults for workspaces without workspace-specific templates.\n\nAPI reference: https://docs.firma.dev/api-reference/email-templates/create-or-update-company-email-template",
             "url": {
               "raw": "{{baseUrl}}/company/email-templates/:email_type",
               "path": [
@@ -30357,7 +30424,7 @@
           "id": "03a5a833-6033-4adc-a85f-d4d05e101974",
           "name": "Delete a company email template",
           "request": {
-            "description": "Delete a company-level email template. Workspaces will fall back to the built-in default template for this type.\n\nAPI reference: https://docs.firma.dev/api-reference/email-templates/delete-company-email-template",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nDelete a company-level email template. Workspaces will fall back to the built-in default template for this type.\n\nAPI reference: https://docs.firma.dev/api-reference/email-templates/delete-company-email-template",
             "url": {
               "raw": "{{baseUrl}}/company/email-templates/:email_type",
               "path": [
@@ -30984,7 +31051,7 @@
           "id": "733fe3b0-6544-4c63-ab27-498627a5878e",
           "name": "Create or update a workspace email template",
           "request": {
-            "description": "Create or update a custom email template for a specific type. If a template already exists for this type, it will be updated. A warning is returned if the template body does not contain {{signing_link}}.\n\nAPI reference: https://docs.firma.dev/api-reference/email-templates/create-or-update-workspace-email-template",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nCreate or update a custom email template for a specific type. If a template already exists for this type, it will be updated. A warning is returned if the template body does not contain {{signing_link}}.\n\nAPI reference: https://docs.firma.dev/api-reference/email-templates/create-or-update-workspace-email-template",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/email-templates/:email_type",
               "path": [
@@ -31366,7 +31433,7 @@
           "id": "f9294fe2-fe3c-45c6-ab01-dcc29359f7af",
           "name": "Delete a workspace email template",
           "request": {
-            "description": "Delete a custom email template. The workspace will revert to using the company-level or default template for this type.\n\nAPI reference: https://docs.firma.dev/api-reference/email-templates/delete-workspace-email-template",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nDelete a custom email template. The workspace will revert to using the company-level or default template for this type.\n\nAPI reference: https://docs.firma.dev/api-reference/email-templates/delete-workspace-email-template",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/email-templates/:email_type",
               "path": [
@@ -31852,7 +31919,7 @@
           "id": "838c34cd-bd7d-407d-a0d2-d9f40037555a",
           "name": "Create an organization seal",
           "request": {
-            "description": "Create a new organization seal with an uploaded, typed, or drawn image. Company-scope seals require a protected API key.\n\nAPI reference: https://docs.firma.dev/api-reference/seals/create-an-organization-seal",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nCreate a new organization seal with an uploaded, typed, or drawn image. Company-scope seals require a protected API key.\n\nAPI reference: https://docs.firma.dev/api-reference/seals/create-an-organization-seal",
             "url": {
               "raw": "{{baseUrl}}/seals",
               "path": [
@@ -32486,7 +32553,7 @@
           "id": "a385a5f1-f78e-4eb6-a178-25271f0625ba",
           "name": "Update an organization seal",
           "request": {
-            "description": "Update a seal's name, display name, image, or default status. Any image-class change (image, typed, display_name, signatory_title, statement) creates a new version (replace) and requires a `statement` with accepted true, version 1, language, text equal to the seal's `statement_text` exactly, signatory_name, and optional signatory_title; otherwise the request fails with 400 `SEAL_STATEMENT_REQUIRED`. The new version records this request's acceptance: `signatory_name` and `signatory_title_attested` are the signatory sent, and `attested_at` is the replacement time. Requests already sent keep the version pinned when they were sent; requests sent after the replacement use the new version, and their certificates show the new signatory. The statement text never changes. Company-scope seals require a protected API key for mutations.\n\nAPI reference: https://docs.firma.dev/api-reference/seals/update-an-organization-seal",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpdate a seal's name, display name, image, or default status. Any image-class change (image, typed, display_name, signatory_title, statement) creates a new version (replace) and requires a `statement` with accepted true, version 1, language, text equal to the seal's `statement_text` exactly, signatory_name, and optional signatory_title; otherwise the request fails with 400 `SEAL_STATEMENT_REQUIRED`. The new version records this request's acceptance: `signatory_name` and `signatory_title_attested` are the signatory sent, and `attested_at` is the replacement time. Requests already sent keep the version pinned when they were sent; requests sent after the replacement use the new version, and their certificates show the new signatory. The statement text never changes. Company-scope seals require a protected API key for mutations.\n\nAPI reference: https://docs.firma.dev/api-reference/seals/update-an-organization-seal",
             "url": {
               "raw": "{{baseUrl}}/seals/:id",
               "path": [
@@ -33915,7 +33982,7 @@
           "id": "d46eee6a-1a09-4e7f-afc1-8bdcf9a15f58",
           "name": "Revoke an organization seal",
           "request": {
-            "description": "Revoke (soft-delete) a seal. Optionally stop pending signing requests that reference it. Company-scope seals require a protected API key.\n\nAPI reference: https://docs.firma.dev/api-reference/seals/revoke-an-organization-seal",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nRevoke (soft-delete) a seal. Optionally stop pending signing requests that reference it. Company-scope seals require a protected API key.\n\nAPI reference: https://docs.firma.dev/api-reference/seals/revoke-an-organization-seal",
             "url": {
               "raw": "{{baseUrl}}/seals/:id",
               "path": [
@@ -34257,7 +34324,7 @@
           "id": "df294611-3f7c-430d-ae34-7df7314543c6",
           "name": "Erase a seal lineage",
           "request": {
-            "description": "Permanently erase all versions of a seal lineage. The seal must be revoked first. This is irreversible and removes all image data. Requires a protected API key.\n\nAPI reference: https://docs.firma.dev/api-reference/seals/erase-a-seal-lineage",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nPermanently erase all versions of a seal lineage. The seal must be revoked first. This is irreversible and removes all image data. Requires a protected API key.\n\nAPI reference: https://docs.firma.dev/api-reference/seals/erase-a-seal-lineage",
             "url": {
               "raw": "{{baseUrl}}/seals/:id/erase",
               "path": [
@@ -34736,7 +34803,7 @@
           "id": "3d9b77ee-d222-496d-a119-efbd51c77c1d",
           "name": "Create or update company signer terms",
           "request": {
-            "description": "Create or update company-level signer terms for a specific language. The submitted statement is sanitized before storage.\n\nAPI reference: https://docs.firma.dev/api-reference/signer-terms/update-company-signer-terms",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nCreate or update company-level signer terms for a specific language. The submitted statement is sanitized before storage.\n\nAPI reference: https://docs.firma.dev/api-reference/signer-terms/update-company-signer-terms",
             "url": {
               "raw": "{{baseUrl}}/company/signer-terms/:language",
               "path": [
@@ -35076,7 +35143,7 @@
           "id": "8b865b71-43c9-46c8-ab64-ba47a610bf86",
           "name": "Delete company signer terms",
           "request": {
-            "description": "Delete company-level signer terms for a specific language.\n\nAPI reference: https://docs.firma.dev/api-reference/signer-terms/delete-company-signer-terms",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nDelete company-level signer terms for a specific language.\n\nAPI reference: https://docs.firma.dev/api-reference/signer-terms/delete-company-signer-terms",
             "url": {
               "raw": "{{baseUrl}}/company/signer-terms/:language",
               "path": [
@@ -35632,7 +35699,7 @@
           "id": "0c657b6f-9b8b-4f55-a7db-c0cb22821bee",
           "name": "Create or update workspace signer terms",
           "request": {
-            "description": "Create or update workspace-level signer terms for a specific language. The submitted statement is sanitized before storage.\n\nAPI reference: https://docs.firma.dev/api-reference/signer-terms/update-workspace-signer-terms",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nCreate or update workspace-level signer terms for a specific language. The submitted statement is sanitized before storage.\n\nAPI reference: https://docs.firma.dev/api-reference/signer-terms/update-workspace-signer-terms",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/signer-terms/:language",
               "path": [
@@ -36079,7 +36146,7 @@
           "id": "53562441-e9b4-43e4-a11d-dba8b4d84357",
           "name": "Delete workspace signer terms",
           "request": {
-            "description": "Delete workspace-level signer terms for a specific language.\n\nAPI reference: https://docs.firma.dev/api-reference/signer-terms/delete-workspace-signer-terms",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nDelete workspace-level signer terms for a specific language.\n\nAPI reference: https://docs.firma.dev/api-reference/signer-terms/delete-workspace-signer-terms",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/signer-terms/:language",
               "path": [
@@ -36603,7 +36670,7 @@
           "id": "f4497360-7432-4ce1-a2ba-3b25ae19e72c",
           "name": "Create a workspace custom field",
           "request": {
-            "description": "Create a new custom field definition for a workspace\n\nAPI reference: https://docs.firma.dev/api-reference/custom-fields/create-workspace-custom-field",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nCreate a new custom field definition for a workspace\n\nAPI reference: https://docs.firma.dev/api-reference/custom-fields/create-workspace-custom-field",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/custom-fields",
               "path": [
@@ -36885,7 +36952,7 @@
           "id": "8b2ad098-354e-46e6-a550-d9b7998d245b",
           "name": "Update a workspace custom field",
           "request": {
-            "description": "Update an existing custom field definition\n\nAPI reference: https://docs.firma.dev/api-reference/custom-fields/update-workspace-custom-field",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nUpdate an existing custom field definition\n\nAPI reference: https://docs.firma.dev/api-reference/custom-fields/update-workspace-custom-field",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/custom-fields/:field_id",
               "path": [
@@ -37267,7 +37334,7 @@
           "id": "a6472b26-fcfc-4186-a124-73daeda44099",
           "name": "Delete a workspace custom field",
           "request": {
-            "description": "Soft-delete a custom field definition\n\nAPI reference: https://docs.firma.dev/api-reference/custom-fields/delete-workspace-custom-field",
+            "description": "**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.\n\nSoft-delete a custom field definition\n\nAPI reference: https://docs.firma.dev/api-reference/custom-fields/delete-workspace-custom-field",
             "url": {
               "raw": "{{baseUrl}}/workspace/:workspace_id/custom-fields/:field_id",
               "path": [
@@ -40132,6 +40199,23 @@
       ]
     }
   ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Write guard: requests other than GET outside the Getting started folder run only when the",
+          "// variable allowWrites is \"true\". Never run the whole collection with allowWrites on.",
+          "var firmaLocation = (pm.execution && pm.execution.location) || [];",
+          "if (pm.request.method !== 'GET' && firmaLocation.indexOf('Getting started') === -1 && pm.variables.get('allowWrites') !== 'true') {",
+          "  console.log('Skipped \"' + pm.info.requestName + '\": it can change your Firma account or send email. Requests other than GET outside Getting started run only when the variable allowWrites is \"true\". To send this one request, set allowWrites to true in your environment, send it, then clear allowWrites again.');",
+          "  pm.execution.skipRequest();",
+          "}"
+        ]
+      }
+    }
+  ],
   "auth": {
     "type": "apikey",
     "apikey": [
@@ -40163,13 +40247,13 @@
       "key": "templateId",
       "value": "",
       "type": "string",
-      "description": "Template id. Set by \"List templates\" in Getting started, or set it yourself."
+      "description": "Template id used by the Templates and Signing requests folders. Set it yourself (from List templates); Getting started never changes it."
     },
     {
       "key": "signingRequestId",
       "value": "",
       "type": "string",
-      "description": "Signing request id. Set by \"Create a draft signing request\" in Getting started."
+      "description": "Signing request id. Getting started step 3 fills it only when it is empty, and step 5 clears it when it deletes that draft."
     },
     {
       "key": "workspaceId",
@@ -40199,7 +40283,7 @@
       "key": "documentId",
       "value": "",
       "type": "string",
-      "description": "Document id inside a template or signing request, or from Upload a document."
+      "description": "Document id inside a template or signing request, or the document_id saved by Upload a document."
     },
     {
       "key": "signerId",
@@ -40220,10 +40304,28 @@
       "description": "Field id or custom field id."
     },
     {
+      "key": "allowWrites",
+      "value": "",
+      "type": "string",
+      "description": "Requests other than GET outside Getting started are skipped unless this is exactly \"true\". Set it only while you send one request on purpose, then clear it."
+    },
+    {
+      "key": "gettingStartedTemplateId",
+      "value": "",
+      "type": "string",
+      "description": "Template used by the Getting started folder only. Set by its step 1, or set it in your environment."
+    },
+    {
       "key": "draftSigningRequestId",
       "value": "",
       "type": "string",
-      "description": "Draft created by Getting started step 3 (cleared by step 5)."
+      "description": "Draft created by Getting started step 3 (cleared by step 5 after a successful delete)."
+    },
+    {
+      "key": "uploadUrl",
+      "value": "",
+      "type": "string",
+      "description": "Presigned upload URL, set by \"Upload a document\" and used by \"Upload the file bytes\"."
     },
     {
       "key": "templateUserId",

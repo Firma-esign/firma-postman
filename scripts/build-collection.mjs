@@ -143,16 +143,49 @@ function opKey(method, urlPath) {
   return `${method.toUpperCase()} ${p}`;
 }
 
-// Replace every distinct @example.com address in a request body with a variable, so that no
-// request in a public collection sends a real email to a placeholder domain.
-export function replaceExampleEmails(raw) {
+// Replace every distinct literal email address in a request body (any domain, not only
+// example.com) with a variable, so that no request in a public collection emails an address
+// the user did not choose. The variables are empty, so an unedited request fails validation.
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+export function replaceEmails(raw) {
   if (typeof raw !== 'string') return raw;
   const seen = new Map();
-  return raw.replace(/[A-Za-z0-9._%+-]+@example\.com/g, (m) => {
+  return raw.replace(EMAIL_RE, (m) => {
     if (!seen.has(m)) seen.set(m, seen.size === 0 ? '{{recipientEmail}}' : `{{recipientEmail${seen.size + 1}}}`);
     return seen.get(m);
   });
 }
+
+// Body keys never sent from the collection. `account_owner_email` is where Firma sends the
+// account owner's notifications (decline fallback, identity changes, daily summary): a sample
+// value would redirect them, and a variable would point them at a signer.
+const DROPPED_BODY_KEYS = new Set(['account_owner_email']);
+function scrubBody(value) {
+  if (Array.isArray(value)) return value.map(scrubBody);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) if (!DROPPED_BODY_KEYS.has(k)) out[k] = scrubBody(v);
+    return out;
+  }
+  return value;
+}
+
+// Writes that change the live account for every later request: company and workspace
+// profile, settings, branding, domains, email templates, signer terms, custom fields, API
+// keys, webhook registrations and secrets, and organization seals.
+export function isAccountWideWrite(key) {
+  const [method, p] = key.split(' ');
+  if (method === 'GET') return false;
+  return (
+    /^\/company(\/|$)/.test(p) ||
+    /^\/workspaces?(\/|$)/.test(p) ||
+    /^\/webhooks(\/rotate-secret|\/\{id\})?$/.test(p) ||
+    /^\/seals(\/|$)/.test(p)
+  );
+}
+
+const ACCOUNT_WIDE_LINE =
+  '**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.';
 
 function jsonBody(obj) {
   return {
@@ -220,8 +253,9 @@ const OVERRIDES = {
 // ---------------------------------------------------------------------------------------------
 // Item construction
 
-function buildDescription({ summary, specDescription, docsUrl, note }) {
+function buildDescription({ summary, specDescription, docsUrl, note, accountWide }) {
   const parts = [];
+  if (accountWide) parts.push(ACCOUNT_WIDE_LINE);
   if (note) parts.push(note);
   const d = cleanText(specDescription || '').trim();
   if (d && d !== summary) parts.push(d);
@@ -262,6 +296,7 @@ function curateItem(raw, key, name, docsUrl, spec, resolver) {
     specDescription: op.description,
     docsUrl,
     note: override.note,
+    accountWide: isAccountWideWrite(key),
   });
 
   const params = [...(pathItem.parameters || []), ...(op.parameters || [])].map((p) => resolver.deref(p));
@@ -298,9 +333,10 @@ function curateItem(raw, key, name, docsUrl, spec, resolver) {
   if (override.body) {
     req.body = jsonBody(override.body);
   } else if (rb && rb.content && rb.content['application/json']) {
-    requestExamples = resolver.mediaExamples(rb.content['application/json']);
+    requestExamples = resolver
+      .mediaExamples(rb.content['application/json'])
+      .map((ex) => ({ ...ex, value: scrubBody(ex.value) }));
     if (requestExamples.length) req.body = jsonBody(requestExamples[0].value);
-    if (req.body && req.body.mode === 'raw') req.body.raw = replaceExampleEmails(req.body.raw);
   } else if (req.body && req.body.mode === 'formdata' && rb && rb.content) {
     const media = rb.content['multipart/form-data'] || Object.values(rb.content)[0];
     const schema = media && media.schema ? resolver.deref(media.schema) : null;
@@ -312,6 +348,12 @@ function curateItem(raw, key, name, docsUrl, spec, resolver) {
     }
     for (const f of req.body.formdata || []) if (f.description) f.description = cleanText(f.description);
   }
+  // Whatever the source of the body, no literal email address survives.
+  if (req.body && req.body.mode === 'raw') req.body.raw = replaceEmails(req.body.raw);
+  for (const f of (req.body && (req.body.formdata || req.body.urlencoded)) || []) {
+    if (typeof f.value === 'string') f.value = replaceEmails(f.value);
+  }
+  for (const q of req.url.query || []) if (typeof q.value === 'string') q.value = replaceEmails(q.value);
 
   // Saved example responses, one per documented status code (and per named example).
   const originalRequest = (body) => {
@@ -352,7 +394,7 @@ function curateItem(raw, key, name, docsUrl, spec, resolver) {
     r.id = stableId('request-example', key, String(i));
     r.name = cleanText(`Request example: ${ex.name}`);
     r.originalRequest = originalRequest(ex.value);
-    r.originalRequest.body.raw = replaceExampleEmails(r.originalRequest.body.raw);
+    r.originalRequest.body.raw = replaceEmails(r.originalRequest.body.raw);
     response.push(r);
   });
 
@@ -366,11 +408,26 @@ function prerequestEvent(lines) {
   return { listen: 'prerequest', script: { type: 'text/javascript', exec: lines } };
 }
 
-function useDraftId(it) {
-  const swap = (vars) => (vars || []).map((v) => (v.key === 'id' ? { ...v, value: '{{draftSigningRequestId}}' } : v));
+// Point the `id` path variable of a request (and of its saved examples) at another variable.
+function useIdVariable(it, variable) {
+  const swap = (vars) => (vars || []).map((v) => (v.key === 'id' ? { ...v, value: `{{${variable}}}` } : v));
   it.request.url.variable = swap(it.request.url.variable);
   for (const r of it.response) if (r.originalRequest) r.originalRequest.url.variable = swap(r.originalRequest.url.variable);
 }
+const useDraftId = (it) => useIdVariable(it, 'draftSigningRequestId');
+
+// Collection-level pre-request guard. A run of the whole collection (Collection Runner,
+// newman, a monitor) must not change the account or send: every request other than GET
+// outside the Getting started folder is skipped unless the variable allowWrites is "true".
+const WRITE_GUARD = [
+  '// Write guard: requests other than GET outside the Getting started folder run only when the',
+  '// variable allowWrites is "true". Never run the whole collection with allowWrites on.',
+  "var firmaLocation = (pm.execution && pm.execution.location) || [];",
+  "if (pm.request.method !== 'GET' && firmaLocation.indexOf('Getting started') === -1 && pm.variables.get('allowWrites') !== 'true') {",
+  "  console.log('Skipped \"' + pm.info.requestName + '\": it can change your Firma account or send email. Requests other than GET outside Getting started run only when the variable allowWrites is \"true\". To send this one request, set allowWrites to true in your environment, send it, then clear allowWrites again.');",
+  '  pm.execution.skipRequest();',
+  '}',
+];
 
 function gettingStartedFolder(byKey) {
   const pick = (key, name, mutate) => {
@@ -384,7 +441,7 @@ function gettingStartedFolder(byKey) {
 
   const listTemplates = pick('GET /templates', '1. List templates', (it) => {
     it.request.description =
-      'Lists the templates in the workspace of your API key, newest first. The test script saves the first template id in the collection variable `templateId` (to use another template, set `templateId` in your environment instead).\n\n' +
+      'Lists the templates in the workspace of your API key, newest first. The test script saves the first template id in the collection variable `gettingStartedTemplateId`, which only this folder uses (to walk through another template, set `gettingStartedTemplateId` in your environment). The shared `templateId` used by the Templates folder is never set for you.\n\n' +
       it.request.description;
     it.event = [
       testEvent([
@@ -392,35 +449,43 @@ function gettingStartedFolder(byKey) {
         'const body = pm.response.json();',
         "pm.test('Response has a results array', () => pm.expect(body.results).to.be.an('array'));",
         "pm.test('The workspace has at least one template (create one in the Firma dashboard first)', () => pm.expect(body.results.length).to.be.above(0));",
-        "if (pm.environment.get('templateId')) {",
-        "  console.log('Using templateId from the environment');",
+        "if (pm.environment.get('gettingStartedTemplateId')) {",
+        "  console.log('Using gettingStartedTemplateId from the environment');",
         '} else if (body.results && body.results.length > 0) {',
-        "  pm.collectionVariables.set('templateId', body.results[0].id);",
+        "  pm.collectionVariables.set('gettingStartedTemplateId', body.results[0].id);",
         '}',
       ]),
     ];
   });
 
   const getTemplate = pick('GET /templates/{id}', '2. Get a template', (it) => {
+    useIdVariable(it, 'gettingStartedTemplateId');
     it.request.description =
       'Reads the template saved in step 1, including its recipients (roles) and fields.\n\n' + it.request.description;
     it.event = [
       testEvent([
         "pm.test('Status is 200', () => pm.response.to.have.status(200));",
         'const body = pm.response.json();',
-        "pm.test('Returns the requested template', () => pm.expect(body.id).to.eql(pm.variables.get('templateId')));",
+        "pm.test('Returns the requested template', () => pm.expect(body.id).to.eql(pm.variables.get('gettingStartedTemplateId')));",
       ]),
     ];
   });
 
   const createDraft = pick('POST /signing-requests', '3. Create a draft signing request', (it) => {
-    const body = { template_id: '{{templateId}}', name: 'Postman getting started draft' };
+    const body = { template_id: '{{gettingStartedTemplateId}}', name: 'Postman getting started draft' };
     it.request.body = jsonBody(body);
     for (const r of it.response) if (r.originalRequest) r.originalRequest.body = jsonBody(body);
     it.request.description =
-      'Creates a **draft** signing request from the template. A draft is not sent: no email goes out. Step 5 deletes it. The test script saves its id in `draftSigningRequestId`.\n\n' +
+      'Creates a **draft** signing request from the template. A draft is not sent: no email goes out. Step 5 deletes it. The test script saves its id in `draftSigningRequestId` (and in `signingRequestId` when that is empty). While a draft from an earlier run is still held in `draftSigningRequestId`, this request is skipped: run step 5 first, so no draft is left behind.\n\n' +
       it.request.description;
     it.event = [
+      prerequestEvent([
+        "const held = pm.collectionVariables.get('draftSigningRequestId');",
+        'if (held) {',
+        "  console.log('Draft ' + held + ' from an earlier step 3 is still held in draftSigningRequestId. Run step 5 first to delete it (or clear the variable if you deleted it yourself). Skipping step 3 so that no second draft is created.');",
+        '  pm.execution.skipRequest();',
+        '}',
+      ]),
       testEvent([
         "pm.test('Status is 201', () => pm.response.to.have.status(201));",
         'const body = pm.response.json();',
@@ -428,7 +493,7 @@ function gettingStartedFolder(byKey) {
         "pm.test('Returns an id', () => pm.expect(body.id).to.be.a('string').and.not.empty);",
         'if (body && body.id) {',
         "  pm.collectionVariables.set('draftSigningRequestId', body.id);",
-        "  pm.collectionVariables.set('signingRequestId', body.id);",
+        "  if (!pm.collectionVariables.get('signingRequestId')) pm.collectionVariables.set('signingRequestId', body.id);",
         '}',
       ]),
     ];
@@ -452,7 +517,7 @@ function gettingStartedFolder(byKey) {
   const deleteDraft = pick('DELETE /signing-requests/{id}', '5. Delete the draft', (it) => {
     useDraftId(it);
     it.request.description =
-      'Deletes the draft created in step 3 (only unsent drafts can be deleted; a sent request answers 409 `ALREADY_SENT`, use cancel instead). The request is skipped when step 3 did not create a draft in this collection.\n\n' +
+      'Deletes the draft created in step 3 (only unsent drafts can be deleted; a sent request answers 409 `ALREADY_SENT`, use cancel instead). The request is skipped when step 3 did not create a draft in this collection. Only a 200 answer clears `draftSigningRequestId` (and `signingRequestId` when it names the same draft); after any other answer the id stays, and the console says which draft is still there.\n\n' +
       it.request.description;
     it.event = [
       prerequestEvent([
@@ -462,10 +527,17 @@ function gettingStartedFolder(byKey) {
         '}',
       ]),
       testEvent([
+        "const draftId = pm.collectionVariables.get('draftSigningRequestId');",
         "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-        'const body = pm.response.json();',
-        "pm.test('Deleted the draft from step 3', () => pm.expect(body.signing_request_id).to.eql(pm.collectionVariables.get('draftSigningRequestId')));",
-        "pm.collectionVariables.unset('draftSigningRequestId');",
+        'if (pm.response.code === 200) {',
+        '  let body = {};',
+        '  try { body = pm.response.json(); } catch (e) { body = {}; }',
+        "  pm.test('Deleted the draft from step 3', () => pm.expect(body.signing_request_id).to.eql(draftId));",
+        "  pm.collectionVariables.unset('draftSigningRequestId');",
+        "  if (pm.collectionVariables.get('signingRequestId') === draftId) pm.collectionVariables.unset('signingRequestId');",
+        '} else {',
+        "  console.log('The delete answered ' + pm.response.code + ': draft ' + draftId + ' is still kept in draftSigningRequestId. Send step 5 again, or delete the draft in the Firma dashboard and clear the variable.');",
+        '}',
       ]),
     ];
   });
@@ -484,10 +556,60 @@ function gettingStartedFolder(byKey) {
       '',
       'Before you start: select the **Firma (production)** environment and paste your API key into `apiKey` (Firma dashboard: Workspace Settings > API). The workspace needs at least one template.',
       '',
+      'This folder uses its own variable `gettingStartedTemplateId`; it never sets the shared `templateId`, so the Templates folder never acts on a template you did not choose. Steps 3 and 5 are the only writes that run without `allowWrites`.',
+      '',
       'Guide: https://docs.firma.dev/guides/complete-setup-guide',
     ].join('\n'),
     item: [listTemplates, getTemplate, createDraft, readBack, deleteDraft],
   };
+}
+
+// Documents upload is two calls: POST /documents (Firma API, API key) answers a presigned
+// `upload_url`; the file bytes then go to that URL with a PUT that must not carry the API key
+// (send-safety rule 5), so that request sets No Auth instead of inheriting the collection auth.
+function addUploadBytesStep(folder) {
+  if (!folder) return;
+  const post = folder.item.find((i) => i.request.method === 'POST' && i.request.url.path.join('/') === 'documents');
+  if (!post) return;
+  let contentType = 'application/pdf';
+  try {
+    contentType = JSON.parse(post.request.body.raw).content_type || contentType;
+  } catch {
+    // keep the default
+  }
+  post.event = [
+    testEvent([
+      "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+      'const body = pm.response.json();',
+      "pm.test('Returns upload_url and document_id', () => { pm.expect(body.upload_url).to.be.a('string').and.not.empty; pm.expect(body.document_id).to.be.a('string').and.not.empty; });",
+      'if (body && body.upload_url && body.document_id) {',
+      "  pm.collectionVariables.set('uploadUrl', body.upload_url);",
+      "  pm.collectionVariables.set('documentId', body.document_id);",
+      '}',
+    ]),
+  ];
+  post.request.description =
+    'Step 1 of 2. The test script saves `upload_url` in `uploadUrl` and `document_id` in `documentId`; then send **Upload the file bytes**. `content_type` here must match the file you upload.\n\n' +
+    post.request.description;
+  folder.item.push({
+    id: stableId('request', 'PUT {{uploadUrl}}'),
+    name: 'Upload the file bytes',
+    request: {
+      auth: { type: 'noauth' },
+      method: 'PUT',
+      header: [{ key: 'Content-Type', value: contentType }],
+      body: { mode: 'file', file: { src: '' } },
+      url: { raw: '{{uploadUrl}}', host: ['{{uploadUrl}}'] },
+      description: [
+        `Step 2 of 2. Uploads the file to the presigned \`upload_url\` saved by **Upload a document** (valid for one hour). Choose the file under **Body > binary**; its type must match the \`content_type\` you sent (\`Content-Type\` here is \`${contentType}\`; change both for a DOCX).`,
+        '',
+        'This request uses **No Auth** on purpose: the upload URL carries its own token, and your Firma API key must never be sent to it.',
+        '',
+        'Next: create the signing request or template with `"document_id": "{{documentId}}"` (or several ids in `document_ids`) instead of an inline `document`.',
+      ].join('\n'),
+    },
+    response: [],
+  });
 }
 
 const COLLECTION_DESCRIPTION = (version) =>
@@ -504,6 +626,10 @@ const COLLECTION_DESCRIPTION = (version) =>
     '## Start here',
     '',
     'Run the **Getting started** folder: it lists templates, reads one, creates a draft signing request, reads it back and deletes it. Nothing is sent.',
+    '',
+    '## Never run the whole collection',
+    '',
+    'Run single requests, or the Getting started folder. The other folders act on your live account: they create, change and delete templates, webhooks, settings and email templates, and they send signing requests. To protect you, a collection-level script skips every request other than GET outside Getting started unless the variable `allowWrites` is `true`; the console names each skipped request. Set `allowWrites` to `true` only while you send the one request you mean to send, then clear it again.',
     '',
     '## Good to know',
     '',
@@ -591,11 +717,15 @@ export async function build({ specPath = SPEC_PATH, docsPagesPath = DOCS_PAGES_P
     });
   }
   for (const key of docsMissing) log.warn(`warning: no docs.firma.dev page found for ${key}; no link added`);
+  addUploadBytesStep(folders.find((f) => f.name === 'Documents upload'));
 
   const variable = [
     { key: 'baseUrl', value: BASE_URL, type: 'string', description: 'Firma API base URL' },
     ...COLLECTION_VARIABLES.map(([key, description]) => ({ key, value: '', type: 'string', description })),
-    { key: 'draftSigningRequestId', value: '', type: 'string', description: 'Draft created by Getting started step 3 (cleared by step 5).' },
+    { key: 'allowWrites', value: '', type: 'string', description: 'Requests other than GET outside Getting started are skipped unless this is exactly "true". Set it only while you send one request on purpose, then clear it.' },
+    { key: 'gettingStartedTemplateId', value: '', type: 'string', description: 'Template used by the Getting started folder only. Set by its step 1, or set it in your environment.' },
+    { key: 'draftSigningRequestId', value: '', type: 'string', description: 'Draft created by Getting started step 3 (cleared by step 5 after a successful delete).' },
+    { key: 'uploadUrl', value: '', type: 'string', description: 'Presigned upload URL, set by "Upload a document" and used by "Upload the file bytes".' },
     { key: 'templateUserId', value: '', type: 'string', description: 'Template recipient (role) id, from List template recipients. Used by Create and send.' },
     { key: 'recipientEmail', value: '', type: 'string', description: 'Email address of the recipient used in request bodies.' },
     { key: 'recipientEmail2', value: '', type: 'string', description: 'Email address of a second recipient used in request bodies.' },
@@ -610,6 +740,7 @@ export async function build({ specPath = SPEC_PATH, docsPagesPath = DOCS_PAGES_P
       version: spec.info.version,
     },
     item: [gettingStartedFolder(byKey), ...folders],
+    event: [prerequestEvent(WRITE_GUARD)],
     auth: {
       type: 'apikey',
       apikey: [
@@ -620,6 +751,12 @@ export async function build({ specPath = SPEC_PATH, docsPagesPath = DOCS_PAGES_P
     },
     variable,
   };
+
+  // A body with more than two distinct addresses uses recipientEmail3 and up: declare them too.
+  const extra = new Set([...JSON.stringify(collection.item).matchAll(/\{\{recipientEmail(\d+)\}\}/g)].map((m) => Number(m[1])));
+  for (const n of [...extra].filter((n) => n > 2).sort((a, b) => a - b)) {
+    variable.push({ key: `recipientEmail${n}`, value: '', type: 'string', description: `Email address of recipient ${n} used in request bodies.` });
+  }
 
   const environment = {
     id: stableId('environment', 'firma-production'),
