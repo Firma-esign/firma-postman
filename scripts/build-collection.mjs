@@ -15,8 +15,22 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { FOLDERS, pathVariableFor, COLLECTION_VARIABLES } from './folders.mjs';
+import { FOLDERS, EXCLUDED_OPERATIONS, pathVariableFor, COLLECTION_VARIABLES } from './folders.mjs';
 import { makeResolver } from './examples.mjs';
+import { withoutNotary, withoutNotarySpec } from './held-back.mjs';
+import { stableId, jsonBody, prerequestEvent, testEvent } from './helpers.mjs';
+import { gettingStartedFolder, WRITE_GUARD } from './getting-started.mjs';
+import {
+  BASE_URL,
+  ACCOUNT_WIDE_LINE,
+  OVERRIDES,
+  COLLECTION_DESCRIPTION,
+  ENVIRONMENT_DESCRIPTION,
+  adminKeyNote,
+  isAccountWideWrite,
+} from './descriptions.mjs';
+
+export { BASE_URL, isAccountWideWrite };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPEC_PATH = path.join(ROOT, 'spec/openapi.json');
@@ -25,17 +39,8 @@ const OUT_COLLECTION = path.join(ROOT, 'collection/firma-api.postman_collection.
 const OUT_ENVIRONMENT = path.join(ROOT, 'environments/firma-production.postman_environment.json');
 const OUT_BUILD_INFO = path.join(ROOT, 'spec/build-info.json');
 
-export const BASE_URL = 'https://api.firma.dev/functions/v1/signing-request-api';
 const DOCS = 'https://docs.firma.dev';
 const NEW_FOLDER = 'New in this API version';
-
-// ---------------------------------------------------------------------------------------------
-// Deterministic helpers
-
-function stableId(...parts) {
-  const h = crypto.createHash('sha256').update(parts.join('\u0000')).digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
 
 // The converter fills values that have no spec example with random fake data. Seeding
 // Math.random keeps those values identical between builds.
@@ -170,92 +175,13 @@ function scrubBody(value) {
   return value;
 }
 
-// Writes that change the live account for every later request: company and workspace
-// profile, settings, branding, domains, email templates, signer terms, custom fields, API
-// keys, webhook registrations and secrets, and organization seals.
-export function isAccountWideWrite(key) {
-  const [method, p] = key.split(' ');
-  if (method === 'GET') return false;
-  return (
-    /^\/company(\/|$)/.test(p) ||
-    /^\/workspaces?(\/|$)/.test(p) ||
-    /^\/webhooks(\/rotate-secret|\/\{id\})?$/.test(p) ||
-    /^\/seals(\/|$)/.test(p)
-  );
-}
-
-const ACCOUNT_WIDE_LINE =
-  '**This request changes your live Firma account** (settings that every later signing request, email or webhook uses). Send it only on purpose: like every write outside Getting started, it runs only when the variable `allowWrites` is `true`.';
-
-function jsonBody(obj) {
-  return {
-    mode: 'raw',
-    raw: JSON.stringify(obj, null, 2),
-    options: { raw: { language: 'json', headerFamily: 'json' } },
-  };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Request-specific text and bodies
-
-const UNCERTAIN_SEND_RULES = [
-  '**Send once. Read this before you retry.**',
-  '',
-  '- If this request answers with a 5xx status (500, 502, 504 or any other), times out, or fails with a network error, the signing request may have been created and sent anyway. Do not send it again. Run **List signing requests** (or check the Firma dashboard) first and look for it.',
-  '- Only a 4xx answer (except the 409 codes below), a 429, or a 503 with code `ANCHOR_DISABLED_EDGE` or `SEALS_DISABLED` proves that nothing was created.',
-  '- A 409 with code `ALREADY_SENT`, `SEND_EFFECTS_EXIST` or `SEND_IN_PROGRESS` can include `signing_request_id`: read that signing request instead of sending a new one.',
-  '- If you automate this call (collection runner, monitors, scripts, or a workflow engine that retries failed steps), make sure a retry can never send it a second time: record that the send is about to happen before the call, and refuse a second send for the same record.',
-].join('\n');
-
-const OVERRIDES = {
-  'POST /signing-requests': {
-    body: {
-      template_id: '{{templateId}}',
-      name: 'Service agreement',
-    },
-    note: [
-      'Creates a **draft**: nothing is emailed until you call **Send a draft signing request**. Provide exactly one document source: `template_id`, `document` (base64 PDF or DOCX), `document_id` (from **Upload a document**) or `document_ids`. With `template_id`, the template recipients and fields are copied; add `recipients` (matched by `template_user_id`) to fill in names and emails.',
-    ].join('\n'),
-  },
-  'POST /signing-requests/create-and-send': {
-    body: {
-      template_id: '{{templateId}}',
-      name: 'Service agreement',
-      recipients: [
-        {
-          template_user_id: '{{templateUserId}}',
-          first_name: 'Jane',
-          last_name: 'Doe',
-          email: '{{recipientEmail}}',
-          designation: 'Signer',
-          order: 1,
-        },
-      ],
-    },
-    note: [
-      UNCERTAIN_SEND_RULES,
-      '',
-      '**Recipients.** Every template recipient (role) needs a recipient in this body: match each one by `template_user_id` (from **List template recipients**); it keeps that role\'s designation and order. Set the collection variables `templateUserId` and `recipientEmail` before you send. `settings.send_signing_email: false` in the response means no invitation email was sent.',
-    ].join('\n'),
-  },
-  'POST /signing-requests/{id}/send': { note: UNCERTAIN_SEND_RULES },
-  'POST /signing-requests/{id}/resend': {
-    note: 'Resends the invitation to the recipients listed in `recipient_ids` (required). As with sending, do not repeat this request after a 5xx, a timeout or a network error without checking the signing request first.',
-  },
-  'GET /signing-requests/{id}/download': {
-    note: 'Returns JSON with a short-lived `download_url`, not the PDF itself. A 409 right after the last signer finishes means the signed PDF is still being produced: retry shortly.',
-  },
-  'GET /signing-requests': {
-    note: 'Paginated (up to 200 per page with `page_size`). Read every page before you act on "not found". `sort_by` accepts `created_on`, not `created_at`.',
-  },
-};
-
 // ---------------------------------------------------------------------------------------------
 // Item construction
 
-function buildDescription({ summary, specDescription, docsUrl, note, accountWide }) {
+function buildDescription({ summary, specDescription, docsUrl, note, accountWide, keyNote }) {
   const parts = [];
   if (accountWide) parts.push(ACCOUNT_WIDE_LINE);
+  if (keyNote) parts.push(keyNote);
   if (note) parts.push(note);
   const d = cleanText(specDescription || '').trim();
   if (d && d !== summary) parts.push(d);
@@ -297,6 +223,7 @@ function curateItem(raw, key, name, docsUrl, spec, resolver) {
     docsUrl,
     note: override.note,
     accountWide: isAccountWideWrite(key),
+    keyNote: adminKeyNote(key),
   });
 
   const params = [...(pathItem.parameters || []), ...(op.parameters || [])].map((p) => resolver.deref(p));
@@ -316,7 +243,8 @@ function curateItem(raw, key, name, docsUrl, spec, resolver) {
   const fixQuery = (query) => {
     for (const q of query || []) {
       const p = paramOf('query', q.key);
-      if (p) q.value = stringValue(resolver.paramValue(p));
+      if (override.query && q.key in override.query) q.value = override.query[q.key];
+      else if (p) q.value = stringValue(resolver.paramValue(p));
       if (q.description) q.description = cleanText(q.description);
     }
   };
@@ -324,6 +252,7 @@ function curateItem(raw, key, name, docsUrl, spec, resolver) {
   fixQuery(req.url.query);
   req.url = withRaw(req.url);
   for (const h of req.header || []) {
+    if (override.headers && h.key in override.headers) h.value = override.headers[h.key];
     if (h.description) h.description = cleanText(h.description);
   }
 
@@ -401,190 +330,6 @@ function curateItem(raw, key, name, docsUrl, spec, resolver) {
   return { id: stableId('request', key), name, request: req, response };
 }
 
-function testEvent(lines) {
-  return { listen: 'test', script: { type: 'text/javascript', exec: lines } };
-}
-function prerequestEvent(lines) {
-  return { listen: 'prerequest', script: { type: 'text/javascript', exec: lines } };
-}
-
-// Point the `id` path variable of a request (and of its saved examples) at another variable.
-function useIdVariable(it, variable) {
-  const swap = (vars) => (vars || []).map((v) => (v.key === 'id' ? { ...v, value: `{{${variable}}}` } : v));
-  it.request.url.variable = swap(it.request.url.variable);
-  for (const r of it.response) if (r.originalRequest) r.originalRequest.url.variable = swap(r.originalRequest.url.variable);
-}
-const useDraftId = (it) => useIdVariable(it, 'draftSigningRequestId');
-
-// Skip the current request, failing closed. pm.execution.skipRequest() exists from newman 6.1.0
-// (postman-sandbox 4.3.0); an older runner has no pm.execution, and a script error there does not
-// stop the request (postman-runtime sends it anyway unless the run bails). So when the runner cannot
-// skip, the request is pointed at a reserved .invalid host (RFC 6761: never resolves) and fails
-// without reaching Firma. url is a request property a pre-request script may change in every
-// postman-runtime version (auth is not in 7.29, the runtime of newman 5.3.2), so the URL is what
-// we change.
-const BLOCKED_URL = 'https://write-blocked.invalid/';
-function skipRequestLines(indent) {
-  return [
-    "if (pm.execution && typeof pm.execution.skipRequest === 'function') {",
-    '  pm.execution.skipRequest();',
-    '} else {',
-    `  console.log('This runner cannot skip requests (that needs newman 6.1.0 or later, the Postman CLI or a current Postman app), so "' + pm.info.requestName + '" goes to ${BLOCKED_URL} instead: a reserved name that never resolves, so the request fails and never reaches Firma.');`,
-    `  pm.request.url.update('${BLOCKED_URL}');`,
-    '}',
-  ].map((l) => indent + l);
-}
-
-// Collection-level pre-request guard. A run of the whole collection (Collection Runner,
-// newman, a monitor) must not change the account or send: every request other than GET
-// outside the Getting started folder is skipped unless the variable allowWrites is "true".
-// A runner without pm.execution cannot tell where a request lives, so there every request
-// other than GET (Getting started included) is blocked unless allowWrites is "true".
-const WRITE_GUARD = [
-  '// Write guard: requests other than GET outside the Getting started folder run only when the',
-  '// variable allowWrites is "true". Never run the whole collection with allowWrites on.',
-  "var firmaLocation = (pm.execution && pm.execution.location) || [];",
-  "if (pm.request.method !== 'GET' && firmaLocation.indexOf('Getting started') === -1 && pm.variables.get('allowWrites') !== 'true') {",
-  "  console.log('Skipped \"' + pm.info.requestName + '\": it can change your Firma account or send email. Requests other than GET outside Getting started run only when the variable allowWrites is \"true\". To send this one request, set allowWrites to true in your environment, send it, then clear allowWrites again.');",
-  ...skipRequestLines('  '),
-  '}',
-];
-
-function gettingStartedFolder(byKey) {
-  const pick = (key, name, mutate) => {
-    const base = structuredClone(byKey.get(key));
-    base.id = stableId('getting-started', key);
-    base.name = name;
-    for (const r of base.response) r.id = stableId('getting-started-response', key, r.id);
-    mutate(base);
-    return base;
-  };
-
-  const listTemplates = pick('GET /templates', '1. List templates', (it) => {
-    it.request.description =
-      'Lists the templates in the workspace of your API key, newest first. The test script saves the first template id in the collection variable `gettingStartedTemplateId`, which only this folder uses (to walk through another template, set `gettingStartedTemplateId` in your environment). The shared `templateId` used by the Templates folder is never set for you.\n\n' +
-      it.request.description;
-    it.event = [
-      testEvent([
-        "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-        'const body = pm.response.json();',
-        "pm.test('Response has a results array', () => pm.expect(body.results).to.be.an('array'));",
-        "pm.test('The workspace has at least one template (create one in the Firma dashboard first)', () => pm.expect(body.results.length).to.be.above(0));",
-        "if (pm.environment.get('gettingStartedTemplateId')) {",
-        "  console.log('Using gettingStartedTemplateId from the environment');",
-        '} else if (body.results && body.results.length > 0) {',
-        "  pm.collectionVariables.set('gettingStartedTemplateId', body.results[0].id);",
-        '}',
-      ]),
-    ];
-  });
-
-  const getTemplate = pick('GET /templates/{id}', '2. Get a template', (it) => {
-    useIdVariable(it, 'gettingStartedTemplateId');
-    it.request.description =
-      'Reads the template saved in step 1, including its recipients (roles) and fields.\n\n' + it.request.description;
-    it.event = [
-      testEvent([
-        "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-        'const body = pm.response.json();',
-        "pm.test('Returns the requested template', () => pm.expect(body.id).to.eql(pm.variables.get('gettingStartedTemplateId')));",
-      ]),
-    ];
-  });
-
-  const createDraft = pick('POST /signing-requests', '3. Create a draft signing request', (it) => {
-    const body = { template_id: '{{gettingStartedTemplateId}}', name: 'Postman getting started draft' };
-    it.request.body = jsonBody(body);
-    for (const r of it.response) if (r.originalRequest) r.originalRequest.body = jsonBody(body);
-    it.request.description =
-      'Creates a **draft** signing request from the template. A draft is not sent: no email goes out. Step 5 deletes it. The test script saves its id in `draftSigningRequestId` (and in `signingRequestId` when that is empty). While a draft from an earlier run is still held in `draftSigningRequestId`, this request is skipped: run step 5 first, so no draft is left behind.\n\n' +
-      it.request.description;
-    it.event = [
-      prerequestEvent([
-        "const held = pm.collectionVariables.get('draftSigningRequestId');",
-        'if (held) {',
-        "  console.log('Draft ' + held + ' from an earlier step 3 is still held in draftSigningRequestId. Run step 5 first to delete it (or clear the variable if you deleted it yourself). Skipping step 3 so that no second draft is created.');",
-        ...skipRequestLines('  '),
-        '}',
-      ]),
-      testEvent([
-        "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-        'const body = pm.response.json();',
-        "pm.test('The signing request is a draft', () => pm.expect(body.status).to.eql('draft'));",
-        "pm.test('Returns an id', () => pm.expect(body.id).to.be.a('string').and.not.empty);",
-        'if (body && body.id) {',
-        "  pm.collectionVariables.set('draftSigningRequestId', body.id);",
-        "  if (!pm.collectionVariables.get('signingRequestId')) pm.collectionVariables.set('signingRequestId', body.id);",
-        '}',
-      ]),
-    ];
-  });
-
-  const readBack = pick('GET /signing-requests/{id}', '4. Read the draft back', (it) => {
-    useDraftId(it);
-    it.request.description =
-      'Reads the draft created in step 3. `status.sent` is `false` until the request is sent.\n\n' +
-      it.request.description;
-    it.event = [
-      testEvent([
-        "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-        'const body = pm.response.json();',
-        "pm.test('Returns the draft from step 3', () => pm.expect(body.id).to.eql(pm.collectionVariables.get('draftSigningRequestId')));",
-        "pm.test('The draft has not been sent', () => pm.expect(body.status.sent).to.eql(false));",
-      ]),
-    ];
-  });
-
-  const deleteDraft = pick('DELETE /signing-requests/{id}', '5. Delete the draft', (it) => {
-    useDraftId(it);
-    it.request.description =
-      'Deletes the draft created in step 3 (only unsent drafts can be deleted; a sent request answers 409 `ALREADY_SENT`, use cancel instead). The request is skipped when step 3 did not create a draft in this collection. Only a 200 answer clears `draftSigningRequestId` (and `signingRequestId` when it names the same draft); after any other answer the id stays, and the console says which draft is still there.\n\n' +
-      it.request.description;
-    it.event = [
-      prerequestEvent([
-        "if (!pm.collectionVariables.get('draftSigningRequestId')) {",
-        "  console.log('No draft from step 3: skipping the delete');",
-        ...skipRequestLines('  '),
-        '}',
-      ]),
-      testEvent([
-        "const draftId = pm.collectionVariables.get('draftSigningRequestId');",
-        "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-        'if (pm.response.code === 200) {',
-        '  let body = {};',
-        '  try { body = pm.response.json(); } catch (e) { body = {}; }',
-        "  pm.test('Deleted the draft from step 3', () => pm.expect(body.signing_request_id).to.eql(draftId));",
-        "  pm.collectionVariables.unset('draftSigningRequestId');",
-        "  if (pm.collectionVariables.get('signingRequestId') === draftId) pm.collectionVariables.unset('signingRequestId');",
-        '} else {',
-        "  console.log('The delete answered ' + pm.response.code + ': draft ' + draftId + ' is still kept in draftSigningRequestId. Send step 5 again, or delete the draft in the Firma dashboard and clear the variable.');",
-        '}',
-      ]),
-    ];
-  });
-
-  return {
-    id: stableId('folder', 'Getting started'),
-    name: 'Getting started',
-    description: [
-      'Five requests that walk the basic flow. Run them in order (or run the folder with the Collection Runner):',
-      '',
-      '1. List templates (saves a template id)',
-      '2. Get a template',
-      '3. Create a draft signing request (a draft sends no email)',
-      '4. Read the draft back',
-      '5. Delete the draft',
-      '',
-      'Before you start: select the **Firma (production)** environment and paste your API key into `apiKey` (Firma dashboard: Workspace Settings > API). The workspace needs at least one template.',
-      '',
-      'This folder uses its own variable `gettingStartedTemplateId`; it never sets the shared `templateId`, so the Templates folder never acts on a template you did not choose. Steps 3 and 5 are the only writes that run without `allowWrites`.',
-      '',
-      'Guide: https://docs.firma.dev/guides/complete-setup-guide',
-    ].join('\n'),
-    item: [listTemplates, getTemplate, createDraft, readBack, deleteDraft],
-  };
-}
-
 // Documents upload is two calls: POST /documents (Firma API, API key) answers a presigned
 // `upload_url`; the file bytes then go to that URL with a PUT that must not carry the API key
 // (send-safety rule 5), so that request sets No Auth instead of inheriting the collection auth.
@@ -633,45 +378,6 @@ function addUploadBytesStep(folder) {
   });
 }
 
-const COLLECTION_DESCRIPTION = (version) =>
-  [
-    'Firma is an e-signature API: send documents for legally binding electronic signature from your own product, with templates, embedded editors and signing, webhooks, custom email domains and white labeling.',
-    '',
-    '## Authentication',
-    '',
-    'Every request sends your workspace API key, as is, in the `Authorization` header. The collection does this for you from the `apiKey` variable.',
-    '',
-    '1. In the Firma dashboard, open **Workspace Settings > API** and copy the API key.',
-    '2. Select the **Firma (production)** environment and paste the key into `apiKey` (a secret variable).',
-    '',
-    '## Start here',
-    '',
-    'Run the **Getting started** folder: it lists templates, reads one, creates a draft signing request, reads it back and deletes it. Nothing is sent.',
-    '',
-    '## Never run the whole collection',
-    '',
-    'Run single requests, or the Getting started folder. The other folders act on your live account: they create, change and delete templates, webhooks, settings and email templates, and they send signing requests. To protect you, a collection-level script skips every request other than GET outside Getting started unless the variable `allowWrites` is `true`; the console names each skipped request. Set `allowWrites` to `true` only while you send the one request you mean to send, then clear it again.',
-    '',
-    'Skipping needs the Postman app or the Postman CLI, or newman 6.1.0 or later. An older runner cannot skip: there the script sends each request other than GET (Getting started included) to `https://write-blocked.invalid/` instead, a reserved name that never resolves, so the request fails and never reaches Firma. Update the runner rather than relying on that.',
-    '',
-    '## Good to know',
-    '',
-    '- Base URL: `{{baseUrl}}` = ' + BASE_URL,
-    '- Rate limits are listed on each endpoint and in the guide: https://docs.firma.dev/guides/rate-limits',
-    '- Errors answer with a JSON body that carries an `error` message and, for most errors, a machine-readable `code`.',
-    '- Webhooks need the Enable Webhooks switch in the dashboard (see the Webhooks folder).',
-    '',
-    '## Links',
-    '',
-    '- Documentation: https://docs.firma.dev',
-    '- Authentication guide: https://docs.firma.dev/guides/authentication',
-    '- Privacy policy: https://firma.dev/legal/privacy-policy',
-    '- Terms and conditions: https://firma.dev/legal/terms-conditions',
-    '- Support: support@firma.dev',
-    '',
-    `Generated from the Firma OpenAPI document version ${version}.`,
-  ].join('\n');
-
 // ---------------------------------------------------------------------------------------------
 
 export async function build({ specPath = SPEC_PATH, docsPagesPath = DOCS_PAGES_PATH, write = true, log = console } = {}) {
@@ -680,7 +386,9 @@ export async function build({ specPath = SPEC_PATH, docsPagesPath = DOCS_PAGES_P
   const specSha256 = crypto.createHash('sha256').update(specText).digest('hex');
   const docsPages = fs.existsSync(docsPagesPath) ? JSON.parse(fs.readFileSync(docsPagesPath, 'utf8')).pages : [];
   const matchDocs = makeDocsMatcher(docsPages);
-  const resolver = makeResolver(spec);
+  // Examples come from a copy of the spec without its notary contributions (held back by the owner).
+  const exampleSpec = withoutNotarySpec(spec);
+  const resolver = makeResolver(exampleSpec);
 
   seedRandom(0xf1a4);
   const raw = await convert(specText);
@@ -710,7 +418,12 @@ export async function build({ specPath = SPEC_PATH, docsPagesPath = DOCS_PAGES_P
       listed.set(key, name);
     }
   }
-  const unlisted = specOps.filter(({ key }) => !listed.has(key));
+  const excluded = new Set(EXCLUDED_OPERATIONS);
+  for (const key of excluded) {
+    if (!rawByKey.has(key)) throw new Error(`${key} is in EXCLUDED_OPERATIONS (scripts/folders.mjs) but is not in the spec`);
+    if (listed.has(key)) throw new Error(`${key} is both listed in a folder and excluded`);
+  }
+  const unlisted = specOps.filter(({ key }) => !listed.has(key) && !excluded.has(key));
   for (const { key } of unlisted) log.warn(`warning: ${key} is not in scripts/folders.mjs; placed in "${NEW_FOLDER}"`);
 
   const docsMissing = [];
@@ -720,7 +433,7 @@ export async function build({ specPath = SPEC_PATH, docsPagesPath = DOCS_PAGES_P
     const op = opByKey.get(key);
     const docsUrl = matchDocs(op.summary || '', (op.tags || [])[0]);
     if (!docsUrl) docsMissing.push(key);
-    const item = curateItem(rawByKey.get(key), key, cleanText(name || op.summary || key), docsUrl, spec, resolver);
+    const item = withoutNotary(curateItem(rawByKey.get(key), key, cleanText(name || op.summary || key), docsUrl, exampleSpec, resolver), withRaw);
     byKey.set(key, item);
     return item;
   };
@@ -784,6 +497,7 @@ export async function build({ specPath = SPEC_PATH, docsPagesPath = DOCS_PAGES_P
   const environment = {
     id: stableId('environment', 'firma-production'),
     name: 'Firma (production)',
+    description: ENVIRONMENT_DESCRIPTION,
     values: [
       { key: 'baseUrl', value: BASE_URL, type: 'default', enabled: true },
       { key: 'apiKey', value: '', type: 'secret', enabled: true },
@@ -796,9 +510,10 @@ export async function build({ specPath = SPEC_PATH, docsPagesPath = DOCS_PAGES_P
   const buildInfo = {
     spec_version: spec.info.version,
     spec_sha256: specSha256,
-    operations: specOps.length,
+    operations: specOps.length - excluded.size,
+    excluded_operations: excluded.size,
     folders: counts,
-    docs_links: specOps.length - docsMissing.length,
+    docs_links: specOps.length - excluded.size - docsMissing.length,
   };
 
   if (write) {

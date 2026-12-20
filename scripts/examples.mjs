@@ -20,6 +20,30 @@ const FORMAT_PLACEHOLDERS = {
   hostname: 'mail.example.com',
 };
 
+// Merges the sample of one allOf part into another. A later part that names the same property
+// adds to it instead of replacing it: nested objects merge key by key, and arrays merge element by
+// element, recursively at every depth. So a part that only adds a field to `recipients` items
+// keeps the items' other fields. Returns a new value and never changes its inputs.
+export function deepMerge(base, extra) {
+  return mergeValues(base, extra);
+}
+
+const isPlain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const copy = (v) => (v && typeof v === 'object' ? structuredClone(v) : v);
+
+function mergeValues(cur, v) {
+  if (v === undefined) return copy(cur);
+  if (isPlain(cur) && isPlain(v)) {
+    const out = {};
+    for (const k of new Set([...Object.keys(cur), ...Object.keys(v)])) out[k] = mergeValues(cur[k], v[k]);
+    return out;
+  }
+  if (Array.isArray(cur) && Array.isArray(v)) {
+    return Array.from({ length: Math.max(cur.length, v.length) }, (_, i) => mergeValues(cur[i], v[i]));
+  }
+  return copy(v);
+}
+
 export function makeResolver(spec) {
   function deref(obj) {
     let cur = obj;
@@ -49,14 +73,14 @@ export function makeResolver(spec) {
     if (depth > MAX_DEPTH) return schema.type === 'array' ? [] : schema.type === 'object' ? {} : null;
 
     if (Array.isArray(schema.allOf)) {
-      const merged = {};
+      let merged = {};
       let scalar;
       for (const part of schema.allOf) {
         const v = sample(part, depth + 1, nextStack);
-        if (v && typeof v === 'object' && !Array.isArray(v)) Object.assign(merged, v);
+        if (v && typeof v === 'object' && !Array.isArray(v)) merged = deepMerge(merged, v);
         else if (v !== null && v !== undefined) scalar = v;
       }
-      if (schema.properties) Object.assign(merged, sampleObject(schema, depth, nextStack));
+      if (schema.properties) merged = deepMerge(merged, sampleObject(schema, depth, nextStack));
       return Object.keys(merged).length || scalar === undefined ? merged : scalar;
     }
     if (Array.isArray(schema.oneOf) && schema.oneOf.length) return sample(schema.oneOf[0], depth + 1, nextStack);

@@ -1,11 +1,12 @@
 {
-  "spec_version": "01.45.00",
-  "spec_sha256": "dacb13ec73f8e3532e3909eca713417ea226a08432606a8653a84bde1b3ab65f",
-  "operations": 124,
+  "spec_version": "01.46.01",
+  "spec_sha256": "e869c4f18a2d984352545d6bc088848207d9ed114c9c2b382c96480a490fc602",
+  "operations": 125,
+  "excluded_operations": 10,
   "folders": {
     "Getting started": 5,
     "Templates": 16,
-    "Signing requests": 25,
+    "Signing requests": 26,
     "Documents upload": 2,
     "Webhooks": 10,
     "Workspaces": 11,
@@ -16,5 +17,5 @@
     "Custom fields": 10,
     "Embedding (JWT)": 4
   },
-  "docs_links": 124
+  "docs_links": 125
 }

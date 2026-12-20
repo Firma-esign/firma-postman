@@ -6,6 +6,25 @@
 // "New in this API version" and the build prints a warning, so a newer spec still builds.
 //
 // `name` overrides the request name (the default is the OpenAPI summary).
+//
+// EXCLUDED_OPERATIONS are spec operations left out of the collection on purpose. The build
+// accounts for them (no "New in this API version" warning) and fails when one is no longer in the
+// spec or is also listed in a folder.
+
+// The owner held notary signing back from the public collection (2026-12-21): its operations stay
+// out until the owner releases them.
+export const EXCLUDED_OPERATIONS = [
+  'GET /notaries',
+  'POST /notaries',
+  'GET /notaries/{id}',
+  'PATCH /notaries/{id}',
+  'POST /notaries/{id}/resend',
+  'GET /company/notary-settings',
+  'PUT /company/notary-settings',
+  'POST /workspaces/{id}/notaries/{notary_id}',
+  'DELETE /workspaces/{id}/notaries/{notary_id}',
+  'POST /signing-requests/{id}/replace-notary',
+];
 
 export const FOLDERS = [
   {
@@ -38,6 +57,7 @@ export const FOLDERS = [
     ops: [
       ['GET /signing-requests', 'List signing requests'],
       ['GET /signing-requests/{id}', 'Get a signing request'],
+      ['GET /signing-requests/status', 'Read the status of many signing requests'],
       ['POST /signing-requests', 'Create a draft signing request'],
       ['POST /signing-requests/create-and-send', 'Create and send a signing request'],
       ['POST /signing-requests/{id}/send', 'Send a draft signing request'],

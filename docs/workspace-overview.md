@@ -12,6 +12,8 @@ Firma is an e-signature API for developers. Send contracts, forms and agreements
 2. Open **Workspace Settings > API** and copy the workspace API key.
 3. Every request sends the key, as is, in the `Authorization` header. The collection does this for you from the `apiKey` variable.
 
+Firma has two kinds of API key. Each workspace has its own key, which works for that workspace; the key of your company's protected workspace is the **account admin API key**, and only it can run account-wide requests (company settings, domains, email templates, signer terms, company webhooks, new workspaces). Any other workspace key gets `403 PROTECTED_KEY_REQUIRED` there, and each of those requests says so in its description.
+
 ## Fork the collection
 
 1. Next to the **Firma E-Signature API** collection, click **View more actions**, then click **Use / Fork**.

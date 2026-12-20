@@ -228,3 +228,31 @@ test('on a runner without pm.execution the Getting started skips fail closed too
   assert.ok(held.consoleLines.some((l) => l.includes('"3. Create a draft signing request"') && l.includes('write-blocked.invalid')));
   assert.ok(held.hits.some((x) => x.method === 'DELETE' && x.path === '/signing-requests/held-draft'));
 });
+
+test('the routes new in 01.46 are covered by the write guard', async () => {
+  const names = (keys) => {
+    const out = [];
+    (function walk(items, folder) {
+      for (const it of items) {
+        if (Array.isArray(it.item)) walk(it.item, it.name);
+        else if (folder !== 'Getting started' && it.request.url.path) {
+          const k = `${it.request.method} /${it.request.url.path.map((s) => (s.startsWith(':') ? `{${s.slice(1)}}` : s)).join('/')}`;
+          if (keys.includes(k)) out.push(it.name);
+        }
+      }
+    })(collection.item, '');
+    assert.equal(out.length, keys.length, keys.join(', '));
+    return out;
+  };
+  const writes = ['PATCH /workspaces/{id}', 'POST /workspaces/{id}/webhooks/rotate-secret'];
+  const { hits: h, consoleLines } = await run();
+  for (const name of names(writes)) {
+    assert.ok(consoleLines.some((l) => l.includes('Skipped') && l.includes(`"${name}"`)), `${name} was not skipped`);
+  }
+  assert.ok(!h.some((x) => x.method !== 'GET' && x.path.startsWith('/workspaces')), 'a workspace write reached the server');
+  // The new read runs: the status list.
+  assert.ok(h.some((x) => x.method === 'GET' && x.path === '/signing-requests/status'));
+  // With allowWrites "true", the Workspaces folder writes do go through (the guard was the only stop).
+  const on = await run({ folder: 'Workspaces', envVar: [{ key: 'allowWrites', value: 'true' }] });
+  assert.ok(on.hits.some((x) => x.method === 'PATCH' && x.path.startsWith('/workspaces/')));
+});
