@@ -1,6 +1,8 @@
 # Firma E-Signature API
 
-**Summary (for the workspace "About" field):** Send documents for legally binding e-signature from your own app with the Firma API: templates, signing requests, webhooks, embedded editors and white labeling.
+**Summary (for the workspace summary field, 140 characters at most):** Legally binding e-signature from your own app with the Firma API: templates, signing requests, webhooks, embedded editors, white labeling.
+
+The text below is the workspace README (paste it in the Markdown editor). Write the support address as `[support@firma.dev](mailto:support@firma.dev)`: Postman turns a bare address into a broken `https://mailto:` link.
 
 ---
 
@@ -55,4 +57,4 @@ From there, **Signing requests > Create and send a signing request** sends a tem
 - Website: https://firma.dev
 - Privacy policy: https://firma.dev/legal/privacy-policy
 - Terms and conditions: https://firma.dev/legal/terms-conditions
-- Support: support@firma.dev
+- Support: [support@firma.dev](mailto:support@firma.dev)
